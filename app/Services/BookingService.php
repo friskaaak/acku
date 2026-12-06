@@ -12,6 +12,7 @@ use App\Support\WhatsApp;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use App\Support\Pricing;
 
 class BookingService
 {
@@ -49,7 +50,12 @@ class BookingService
             }
 
             // Harga dihitung server, bukan dari browser.
-            $unitPrice = $service->base_price;
+            // Harga satuan dihitung server berdasarkan layanan, jenis AC, dan kapasitas PK.
+            $unitPrice = Pricing::unitPrice(
+                $service->base_price,
+                $data['ac_type'],
+                $data['ac_capacity']
+            );
 
             $booking = new Booking();
             $booking->fill([

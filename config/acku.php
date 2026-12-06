@@ -28,6 +28,21 @@ return [
     'time_slots'     => ['09.00', '11.00', '13.00', '15.00', '17.00'],
     'ac_types'       => ['Split', 'Cassette', 'Standing', 'Jendela'],
     'ac_capacities'  => ['0.5', '1', '1.5', '2', '2.5', '3', '5'],
+    'ac_type_multipliers' => [
+        'Split'    => 1.0,
+        'Jendela'  => 1.0,
+        'Standing' => 1.35,
+        'Cassette' => 1.5,
+    ],
+    'ac_capacity_multipliers' => [
+        '0.5' => 1.0,
+        '1'   => 1.0,
+        '1.5' => 1.15,
+        '2'   => 1.3,
+        '2.5' => 1.45,
+        '3'   => 1.6,
+        '5'   => 2.0,
+    ],
     'max_units'      => 10,
     'max_days_ahead' => (int) env('ACKU_MAX_DAYS_AHEAD', 30),
 

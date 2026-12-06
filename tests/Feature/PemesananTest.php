@@ -95,5 +95,43 @@ class PemesananTest extends TestCase
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
     }
+    public function test_estimasi_harga_berbeda_sesuai_jenis_ac_kapasitas_pk_dan_jumlah_unit(): void
+    {
+        $this->makeTechnician();
+        $service = $this->makeService(['base_price' => 75000]);
+        $area = $this->makeArea();
+
+        // Kasus 1: Split 1 PK, 1 unit => 75.000 x 1.0 x 1.0 x 1 = 75.000
+        $token1 = 'token-harga-1';
+        $this->withBookingToken($token1)->post(route('bookings.store'), $this->bookingPayload([
+            'submission_token' => $token1,
+            'service_id' => $service->id,
+            'service_area_id' => $area->id,
+            'ac_type' => 'Split',
+            'ac_capacity' => '1',
+            'quantity' => 1,
+            'visit_time' => '09.00',
+        ]))->assertRedirect(route('bookings.success'));
+
+        $booking1 = Booking::latest('id')->firstOrFail();
+        $this->assertSame(75000, $booking1->unit_price);
+        $this->assertSame(75000, $booking1->estimated_price);
+
+        // Kasus 2: Cassette 2 PK, 2 unit => round(75.000 x 1.5 x 1.3 / 5000)*5000 = 145.000/unit => 290.000
+        $token2 = 'token-harga-2';
+        $this->withBookingToken($token2)->post(route('bookings.store'), $this->bookingPayload([
+            'submission_token' => $token2,
+            'service_id' => $service->id,
+            'service_area_id' => $area->id,
+            'ac_type' => 'Cassette',
+            'ac_capacity' => '2',
+            'quantity' => 2,
+            'visit_time' => '11.00',
+        ]))->assertRedirect(route('bookings.success'));
+
+        $booking2 = Booking::latest('id')->firstOrFail();
+        $this->assertSame(145000, $booking2->unit_price);
+        $this->assertSame(290000, $booking2->estimated_price);
+    }
 }
 

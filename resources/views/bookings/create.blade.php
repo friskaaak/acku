@@ -22,7 +22,9 @@
     @endif
 
     <form id="booking-form" method="POST" action="{{ route('bookings.store') }}" novalidate data-prevent-double
-          data-slots-url="{{ route('bookings.slots') }}" data-old-time="{{ old('visit_time') }}">
+          data-slots-url="{{ route('bookings.slots') }}" data-old-time="{{ old('visit_time') }}"
+          data-type-multipliers='@json(config("acku.ac_type_multipliers"))'
+          data-capacity-multipliers='@json(config("acku.ac_capacity_multipliers"))'>
         @csrf
         <input type="hidden" name="submission_token" value="{{ $token }}">
 
@@ -36,12 +38,12 @@
                         <div class="row g-3">
                             <div class="col-12 col-md-8">
                                 <label for="service_id" class="form-label">Layanan</label>
-                                <select id="service_id" name="service_id" class="form-select @error('service_id') is-invalid @enderror" required>
+                              <select id="service_id" name="service_id" class="form-select @error('service_id') is-invalid @enderror" required>
                                     <option value="">Pilih layanan</option>
                                     @foreach ($services as $s)
                                         <option value="{{ $s->id }}" data-name="{{ $s->name }}" data-price="{{ $s->base_price }}"
                                             @selected((string) $selectedServiceId === (string) $s->id)>
-                                            {{ $s->name }}{{ $s->base_price === null ? ' (harga menyesuaikan)' : '' }}
+                                            {{ $s->name }}{{ $s->base_price === null ? ' (harga menyesuaikan)' : ' — mulai ' . \App\Support\Rupiah::format($s->base_price) }}
                                         </option>
                                     @endforeach
                                 </select>
@@ -161,13 +163,15 @@
                         <div class="card-body">
                             <h2 class="h5 mb-3">Ringkasan Pesanan</h2>
                             <div class="d-flex justify-content-between mb-1"><span class="text-secondary">Layanan</span><span id="sum-service" class="fw-semibold text-end">-</span></div>
-                            <div class="d-flex justify-content-between mb-1"><span class="text-secondary">Unit</span><span id="sum-qty" class="fw-semibold">-</span></div>
+                            <div class="d-flex justify-content-between mb-1"><span class="text-secondary">Jenis &amp; Kapasitas</span><span id="sum-spec" class="fw-semibold text-end">-</span></div>
+                            <div class="d-flex justify-content-between mb-1"><span class="text-secondary">Harga / Unit</span><span id="sum-unit-price" class="fw-semibold text-end">-</span></div>
+                            <div class="d-flex justify-content-between mb-1"><span class="text-secondary">Jumlah Unit</span><span id="sum-qty" class="fw-semibold">-</span></div>
                             <hr>
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span>Estimasi Harga</span>
                                 <span id="estimate-price" class="fw-bold fs-5">-</span>
                             </div>
-                            <p class="small text-secondary mb-3">Harga final dikonfirmasi sebelum teknisi datang.</p>
+                            <p class="small text-secondary mb-3">Estimasi otomatis menyesuaikan jenis AC, kapasitas PK, dan jumlah unit. Harga final dikonfirmasi sebelum teknisi datang.</p>
                             <p class="small mb-3"><i class="bi bi-cash-coin me-1" aria-hidden="true"></i>Bayar tunai (COD) ke teknisi setelah pekerjaan selesai.</p>
                             <button type="submit" class="btn btn-primary btn-lg rounded-pill w-100">Kirim Pesanan</button>
                         </div>

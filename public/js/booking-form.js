@@ -3,6 +3,8 @@
     if (!form) return;
 
     var serviceEl = document.getElementById('service_id');
+    var typeEl = document.getElementById('ac_type');
+    var capEl = document.getElementById('ac_capacity');
     var qtyEl = document.getElementById('quantity');
     var phoneEl = document.getElementById('customer_phone');
     var dateEl = document.getElementById('visit_date');
@@ -11,25 +13,60 @@
     var slotErr = document.getElementById('slot-error');
     var retryBtn = document.getElementById('retry-submit');
 
+    var typeMultipliers = {};
+    var capacityMultipliers = {};
+    try {
+        typeMultipliers = JSON.parse(form.dataset.typeMultipliers || '{}');
+        capacityMultipliers = JSON.parse(form.dataset.capacityMultipliers || '{}');
+    } catch (e) {}
+
     // ---------- Ringkasan & estimasi (hanya tampilan; server menghitung ulang) ----------
     function rupiah(n) {
         return 'Rp.' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',-';
     }
+
+    function calcUnitPrice(basePrice, acType, acCap) {
+        var tMult = acType && typeMultipliers[acType] ? parseFloat(typeMultipliers[acType]) : 1.0;
+        var cMult = acCap && capacityMultipliers[acCap] ? parseFloat(capacityMultipliers[acCap]) : 1.0;
+        return Math.round((basePrice * tMult * cMult) / 5000) * 5000;
+    }
+
     function updateSummary() {
         var opt = serviceEl.options[serviceEl.selectedIndex];
         var qty = parseInt(qtyEl.value, 10);
+        var acType = typeEl ? typeEl.value : '';
+        var acCap = capEl ? capEl.value : '';
         var hasService = opt && opt.value !== '';
-        var price = hasService && opt.dataset.price ? parseInt(opt.dataset.price, 10) : null;
+        var basePrice = hasService && opt.dataset.price !== '' ? parseInt(opt.dataset.price, 10) : null;
 
         document.getElementById('sum-service').textContent = hasService ? opt.dataset.name : '-';
+
+        var specParts = [];
+        if (acType) specParts.push(acType);
+        if (acCap) specParts.push(acCap + ' PK');
+        document.getElementById('sum-spec').textContent = specParts.length > 0 ? specParts.join(' • ') : 'Standar (Split 0.5–1 PK)';
+
         document.getElementById('sum-qty').textContent = qty > 0 ? qty + ' unit' : '-';
 
+        var unitEl = document.getElementById('sum-unit-price');
         var est = document.getElementById('estimate-price');
-        if (!hasService) est.textContent = '-';
-        else if (price === null) est.textContent = 'Harga menyesuaikan';
-        else est.textContent = qty > 0 ? rupiah(price * qty) : '-';
+
+        if (!hasService) {
+            unitEl.textContent = '-';
+            est.textContent = '-';
+        } else if (basePrice === null) {
+            unitEl.textContent = 'Menyesuaikan';
+            est.textContent = 'Harga menyesuaikan';
+        } else {
+            var unitPrice = calcUnitPrice(basePrice, acType, acCap);
+            unitEl.textContent = rupiah(unitPrice);
+            est.textContent = qty > 0 ? rupiah(unitPrice * qty) : '-';
+        }
     }
+
     serviceEl.addEventListener('change', updateSummary);
+    if (typeEl) typeEl.addEventListener('change', updateSummary);
+    if (capEl) capEl.addEventListener('change', updateSummary);
     qtyEl.addEventListener('input', updateSummary);
     updateSummary();
 
