@@ -65,7 +65,7 @@
                         BookingStatus::Diterima => 'Pesananmu sudah kami terima. Kami akan konfirmasi jadwal lewat WhatsApp.',
                         BookingStatus::Dikonfirmasi => 'Jadwal kamu sudah dikonfirmasi. Teknisi akan datang sesuai jadwal.',
                         BookingStatus::TeknisiMenuju => 'Teknisi sedang menuju lokasi kamu.',
-                        BookingStatus::SelesaiLunas => 'Pembayaran tunai sudah dikonfirmasi admin setelah teknisi mengabari lewat WhatsApp.',
+                        BookingStatus::SelesaiLunas => 'Teknisi sudah mengonfirmasi pembayaran tunai dari kamu dan pesanan telah diselesaikan.',
                     };
 
                     $canViewReceipt = $isFinished && $booking->receipt && \Illuminate\Support\Facades\Route::has('receipts.show');
@@ -114,7 +114,13 @@
                             @endforeach
                         </ol>
 
-                        <p class="mb-0">{{ $statusMessage }}</p>
+                       <p class="mb-0">{{ $statusMessage }}</p>
+                        @if ($isFinished)
+                            <div class="alert alert-success border-0 mt-3 mb-0 py-2 px-3 small">
+                                <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+                                Teknisi{{ $booking->technician ? ' (' . $booking->technician->name . ')' : '' }} sudah mengonfirmasi pembayaran tunai dari pelanggan.
+                            </div>
+                        @endif
                     </div>
                 </div>
 
@@ -167,7 +173,7 @@
                     </div>
                 </div>
 
-                {{-- Pembayaran dan receipt --}}
+           {{-- Pembayaran dan receipt --}}
                 @if ($isFinished)
                     <div class="card border-success mb-3">
                         <div class="card-body">
@@ -178,15 +184,78 @@
                             @if ($booking->paid_at)
                                 <p class="small text-secondary mb-2">{{ $booking->paid_at->locale('id')->translatedFormat('j F Y, H.i') }} WIB</p>
                             @endif
-                            <p class="mb-3">Receipt sudah terbit setelah admin menandai pesanan lunas.</p>
+                            <p class="mb-3">Teknisi telah mengonfirmasi pembayaran tunai dari pelanggan dan receipt resmi sudah diterbitkan.</p>
                             @if ($canViewReceipt)
                                 <a class="btn btn-primary rounded-pill px-4" href="{{ route('receipts.show', $booking->receipt->access_token) }}">Lihat Receipt</a>
                             @endif
                         </div>
                     </div>
+
+                    {{-- Rating & Ulasan Pelanggan --}}
+                    <div class="card mb-3">
+                        <div class="card-body">
+                            @if ($booking->review)
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h2 class="h5 mb-0">Ulasan Kamu</h2>
+                                    <span class="badge text-bg-light border text-secondary">Terkirim</span>
+                                </div>
+                                <div class="text-warning fs-5 mb-2" aria-label="Rating {{ $booking->review->rating }} dari 5">
+                                    @for ($i = 1; $i <= 5; $i++)
+                                        <i class="bi {{ $i <= $booking->review->rating ? 'bi-star-fill' : 'bi-star' }}" aria-hidden="true"></i>
+                                    @endfor
+                                </div>
+                                <p class="mb-2">{{ $booking->review->comment }}</p>
+                                <p class="small text-secondary mb-0">Terima kasih atas penilaianmu untuk layanan {{ $booking->service->name }}.</p>
+                            @else
+                                <h2 class="h5 mb-1">Beri Rating &amp; Ulasan Layanan</h2>
+                                <p class="small text-secondary mb-3">Bagikan pengalamanmu menggunakan layanan {{ $booking->service->name }} dari ACKU.</p>
+
+                                <form method="POST" action="{{ route('tracking.review') }}" data-prevent-double>
+                                    @csrf
+                                    <div class="mb-3">
+                                        <label class="form-label d-block">Penilaian Bintang</label>
+                                        <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-label="Pilih rating bintang">
+                                            @php
+                                                $ratingLabels = [
+                                                    1 => '1 - Kurang',
+                                                    2 => '2 - Cukup',
+                                                    3 => '3 - Lumayan',
+                                                    4 => '4 - Puas',
+                                                    5 => '5 - Sangat Puas',
+                                                ];
+                                                $selectedRating = (int) old('rating', 5);
+                                            @endphp
+                                            @foreach ($ratingLabels as $val => $label)
+                                                <input type="radio" class="btn-check" name="rating" id="rating-{{ $val }}"
+                                                       value="{{ $val }}" @checked($selectedRating === $val) required>
+                                                <label class="btn btn-outline-warning text-dark rounded-pill px-3" for="rating-{{ $val }}">
+                                                    <i class="bi bi-star-fill text-warning me-1" aria-hidden="true"></i>{{ $label }}
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                        @error('rating')
+                                            <div class="text-danger small mt-1">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="comment" class="form-label">Ulasan Kamu</label>
+                                        <textarea id="comment" name="comment" rows="3" maxlength="500" minlength="5"
+                                                  placeholder="Ceritakan pengalamanmu (keramahan teknisi, ketepatan waktu, hasil pengerjaan)..."
+                                                  class="form-control @error('comment') is-invalid @enderror" required>{{ old('comment') }}</textarea>
+                                        <div class="invalid-feedback">{{ $errors->first('comment') ?: 'Tulis ulasan minimal 5 karakter.' }}</div>
+                                    </div>
+
+                                    <button type="submit" class="btn btn-primary rounded-pill px-4">
+                                        <i class="bi bi-send me-1" aria-hidden="true"></i>Kirim Rating &amp; Ulasan
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+                    </div>
                 @else
                     <div class="alert bg-acku-soft border-0 mb-3">
-                        <i class="bi bi-receipt me-1" aria-hidden="true"></i>Receipt tersedia setelah pembayaran dan pekerjaan selesai.
+                        <i class="bi bi-receipt me-1" aria-hidden="true"></i>Receipt dan form ulasan tersedia setelah pembayaran dan pekerjaan selesai.
                     </div>
                 @endif
 

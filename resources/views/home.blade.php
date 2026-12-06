@@ -97,24 +97,31 @@
 @if (count($testimonials))
 <section class="container pb-5">
     <h2 class="section-title text-center mb-2">Kata Pelanggan</h2>
-    @if (config('testimonials.is_sample'))
+    @if (! empty($isSampleTestimonials))
         <p class="text-center text-secondary small mb-4">
             <span class="badge text-bg-warning">Contoh</span>
             Testimoni di bawah ini contoh tampilan, bukan ulasan pelanggan nyata.
         </p>
+    @else
+        <p class="text-center text-secondary small mb-4">Ulasan asli pelanggan yang telah menggunakan layanan ACKU.</p>
     @endif
     <div class="row row-cols-1 row-cols-md-3 g-3">
         @foreach ($testimonials as $t)
             <div class="col">
                 <div class="card h-100">
-                    <div class="card-body">
+                    <div class="card-body d-flex flex-column">
                         <div class="text-warning mb-2" aria-label="Rating {{ $t['rating'] }} dari 5">
                             @for ($i = 1; $i <= 5; $i++)
                                 <i class="bi {{ $i <= $t['rating'] ? 'bi-star-fill' : 'bi-star' }}" aria-hidden="true"></i>
                             @endfor
                         </div>
-                        <p class="mb-3">{{ $t['text'] }}</p>
-                        <p class="fw-semibold mb-0">{{ $t['name'] }}</p>
+                        <p class="mb-3 flex-grow-1">{{ $t['text'] }}</p>
+                        <div>
+                            <p class="fw-semibold mb-0">{{ $t['name'] }}</p>
+                            @if (! empty($t['service']))
+                                <span class="small text-secondary">Layanan: {{ $t['service'] }}</span>
+                            @endif
+                        </div>
                     </div>
                 </div>
             </div>

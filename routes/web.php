@@ -35,6 +35,11 @@ Route::get('/cek-pesanan', [TrackingController::class, 'form'])->name('tracking.
 Route::post('/cek-pesanan', [TrackingController::class, 'check'])->middleware('throttle:20,1,cek-pesanan')->name('tracking.check');
 Route::get('/cek-pesanan/hasil', [TrackingController::class, 'result'])->name('tracking.result');
 Route::post('/cek-pesanan/ulang', [TrackingController::class, 'reset'])->name('tracking.reset');
+Route::get('/cek-pesanan', [TrackingController::class, 'form'])->name('tracking.form');
+Route::post('/cek-pesanan', [TrackingController::class, 'check'])->middleware('throttle:20,1,cek-pesanan')->name('tracking.check');
+Route::get('/cek-pesanan/hasil', [TrackingController::class, 'result'])->name('tracking.result');
+Route::post('/cek-pesanan/ulasan', [TrackingController::class, 'storeReview'])->middleware('throttle:10,1,cek-pesanan-ulasan')->name('tracking.review');
+Route::post('/cek-pesanan/ulang', [TrackingController::class, 'reset'])->name('tracking.reset');
 
 // Receipt: diakses lewat token acak (bukan ID berurutan)
 Route::get('/receipt/{token}', [ReceiptController::class, 'show'])->middleware('throttle:30,1,receipt-lihat')->name('receipts.show');

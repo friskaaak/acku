@@ -113,4 +113,8 @@ class Booking extends Model
     {
         return $this->hasMany(WhatsappDeliveryLog::class);
     }
+    public function review(): HasOne
+    {
+        return $this->hasOne(Review::class);
+    }
 }
