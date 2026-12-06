@@ -3,6 +3,9 @@
 use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\BookingController as AdminBookingController;
 use App\Http\Controllers\Admin\ChatbotKnowledgeController as AdminChatbotKnowledgeController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\MasterDataController as AdminMasterDataController;
+use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Admin\WhatsAppController as AdminWhatsAppController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\ChatbotController;
@@ -13,11 +16,6 @@ use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\TrackingController;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Admin\MasterDataController as AdminMasterDataController;
-use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
-
-// Catatan: setiap throttle diberi nama sendiri (parameter ke-3) supaya penghitungnya tidak
-// dipakai bersama antar route. Tanpa nama, semua throttle berbagi satu penghitung per IP.
 
 // ---------- Pelanggan ----------
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -33,10 +31,6 @@ Route::get('/pesan/slot', [BookingController::class, 'slots'])->middleware('thro
 Route::get('/pesanan-berhasil', [BookingController::class, 'success'])->name('bookings.success');
 Route::get('/pesanan-berhasil/pdf', [BookingController::class, 'receiptPdf'])->name('bookings.receipt.pdf');
 
-Route::get('/cek-pesanan', [TrackingController::class, 'form'])->name('tracking.form');
-Route::post('/cek-pesanan', [TrackingController::class, 'check'])->middleware('throttle:20,1,cek-pesanan')->name('tracking.check');
-Route::get('/cek-pesanan/hasil', [TrackingController::class, 'result'])->name('tracking.result');
-Route::post('/cek-pesanan/ulang', [TrackingController::class, 'reset'])->name('tracking.reset');
 Route::get('/cek-pesanan', [TrackingController::class, 'form'])->name('tracking.form');
 Route::post('/cek-pesanan', [TrackingController::class, 'check'])->middleware('throttle:20,1,cek-pesanan')->name('tracking.check');
 Route::get('/cek-pesanan/hasil', [TrackingController::class, 'result'])->name('tracking.result');
@@ -59,7 +53,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
     Route::middleware(EnsureAdmin::class)->group(function () {
         Route::post('logout', [AdminAuthController::class, 'logout'])->name('logout');
-        Route::redirect('/', '/admin/pesanan')->name('home');
+        Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+        Route::redirect('/beranda', '/admin')->name('home');
 
         Route::get('pesanan', [AdminBookingController::class, 'index'])->name('bookings.index');
         Route::get('pesanan/{booking}', [AdminBookingController::class, 'show'])->name('bookings.show');

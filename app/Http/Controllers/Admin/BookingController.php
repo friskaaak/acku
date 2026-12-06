@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\BookingStatus;
-use App\Enums\PaymentStatus;
 use App\Exceptions\BookingAlreadyPaid;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SettleBookingRequest;
@@ -44,45 +43,11 @@ class BookingController extends Controller
             $query->where('status', $status->value);
         }
 
-        $today = now()->toDateString();
-        $monthStart = now()->startOfMonth();
-        $monthEnd = now()->endOfMonth();
-
-        $stats = [
-            'pending_count' => Booking::where('status', BookingStatus::Diterima->value)->count(),
-            'today_visits' => Booking::where('visit_date', $today)
-                ->where('status', '!=', BookingStatus::Dibatalkan->value)
-                ->count(),
-            'today_revenue' => (int) Booking::where('payment_status', PaymentStatus::Lunas->value)
-                ->whereDate('paid_at', $today)
-                ->sum('final_total'),
-            'month_revenue' => (int) Booking::where('payment_status', PaymentStatus::Lunas->value)
-                ->whereBetween('paid_at', [$monthStart, $monthEnd])
-                ->sum('final_total'),
-            'month_paid_count' => Booking::where('payment_status', PaymentStatus::Lunas->value)
-                ->whereBetween('paid_at', [$monthStart, $monthEnd])
-                ->count(),
-        ];
-
-        $todayBookings = Booking::with(['service', 'serviceArea', 'technician', 'whatsappLogs'])
-            ->where('visit_date', $today)
-            ->whereIn('status', [
-                BookingStatus::Diterima->value,
-                BookingStatus::Dikonfirmasi->value,
-                BookingStatus::TeknisiMenuju->value,
-                BookingStatus::SedangDikerjakan->value,
-            ])
-            ->orderBy('visit_time')
-            ->orderBy('id')
-            ->get();
-
         return view('admin.bookings.index', [
             'bookings' => $query->paginate(self::PER_PAGE)->withQueryString(),
             'q' => $q,
             'status' => $status?->value,
             'statusOptions' => BookingStatus::options(),
-            'stats' => $stats,
-            'todayBookings' => $todayBookings,
         ]);
     }
 
@@ -104,7 +69,7 @@ class BookingController extends Controller
                 BookingStatus::Dibatalkan->value,
                 BookingStatus::SelesaiLunas->value,
             ])
-            ->where('payment_status', '!=', PaymentStatus::Lunas->value)
+            ->where('payment_status', '!=', \App\Enums\PaymentStatus::Lunas->value)
             ->whereNotNull('technician_id')
             ->get(['technician_id', 'visit_time', 'code']);
 
