@@ -27,9 +27,11 @@ class EnumDanRupiahTest extends TestCase
     public function test_booking_dan_payment_status_enum(): void
     {
         $this->assertSame(1, BookingStatus::Diterima->step());
-        $this->assertSame(4, BookingStatus::SelesaiLunas->step());
+        $this->assertSame(4, BookingStatus::SedangDikerjakan->step());
+        $this->assertSame(5, BookingStatus::SelesaiLunas->step());
         $this->assertSame(0, BookingStatus::Dibatalkan->step());
-        $this->assertCount(5, BookingStatus::options());
+        $this->assertCount(6, BookingStatus::options());
+        $this->assertSame('Sedang Dikerjakan', BookingStatus::options()['sedang_dikerjakan']);
         $this->assertSame('Selesai & Lunas', BookingStatus::options()['selesai_lunas']);
         $this->assertSame('Dibatalkan', BookingStatus::options()['dibatalkan']);
         $this->assertSame('Lunas', PaymentStatus::Lunas->label());

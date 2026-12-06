@@ -70,6 +70,7 @@ class BookingController extends Controller
                 BookingStatus::Diterima->value,
                 BookingStatus::Dikonfirmasi->value,
                 BookingStatus::TeknisiMenuju->value,
+                BookingStatus::SedangDikerjakan->value,
             ])
             ->orderBy('visit_time')
             ->orderBy('id')
@@ -94,22 +95,25 @@ class BookingController extends Controller
             ->orderBy('name')
             ->get();
 
-        // Cek jadwal teknisi di tanggal yang sama untuk mencegah bentrok jam kerja.
-        $sameDayBookings = Booking::where('visit_date', $booking->visit_date->toDateString())
+        // Berlaku hanya di tanggal kunjungan yang sama:
+        // Teknisi tidak bisa dipakai ke pesanan lain di hari yang sama selama pesanan yang sedang dia tangani belum Selesai & Lunas (dan belum Dibatalkan).
+        // Jika harinya beda, teknisi tetap bisa digunakan.
+        $sameDayActiveBookings = Booking::where('visit_date', $booking->visit_date->toDateString())
             ->where('id', '!=', $booking->id)
-            ->where('status', '!=', BookingStatus::Dibatalkan->value)
+            ->whereNotIn('status', [
+                BookingStatus::Dibatalkan->value,
+                BookingStatus::SelesaiLunas->value,
+            ])
+            ->where('payment_status', '!=', PaymentStatus::Lunas->value)
             ->whereNotNull('technician_id')
             ->get(['technician_id', 'visit_time', 'code']);
 
         $busyTechIds = [];
         $sameDaySchedules = [];
 
-        foreach ($sameDayBookings as $other) {
-            if ($other->visit_time === $booking->visit_time) {
-                $busyTechIds[$other->technician_id] = $other->code;
-            } else {
-                $sameDaySchedules[$other->technician_id][] = $other->visit_time;
-            }
+        foreach ($sameDayActiveBookings as $other) {
+            $busyTechIds[$other->technician_id] = "{$other->code} (jam {$other->visit_time}, belum lunas)";
+            $sameDaySchedules[$other->technician_id][] = $other->visit_time;
         }
 
         $statusChoices = [];
@@ -117,6 +121,7 @@ class BookingController extends Controller
             BookingStatus::Diterima,
             BookingStatus::Dikonfirmasi,
             BookingStatus::TeknisiMenuju,
+            BookingStatus::SedangDikerjakan,
             BookingStatus::Dibatalkan,
         ] as $s) {
             $statusChoices[$s->value] = $s->label();

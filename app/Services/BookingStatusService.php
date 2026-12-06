@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\BookingStatus;
+use App\Enums\PaymentStatus;
 use App\Models\Booking;
 use App\Models\BookingStatusHistory;
 use App\Models\Technician;
@@ -38,9 +39,14 @@ class BookingStatusService
             $newTechId = filled($data['technician_id'] ?? null) ? (int) $data['technician_id'] : null;
             $oldTechId = $booking->technician_id;
 
-            if ($newStatus === BookingStatus::TeknisiMenuju && $newTechId === null) {
+            $needsTech = in_array($newStatus, [
+                BookingStatus::TeknisiMenuju,
+                BookingStatus::SedangDikerjakan,
+            ], true);
+
+            if ($needsTech && $newTechId === null) {
                 throw ValidationException::withMessages([
-                    'technician_id' => 'Tentukan teknisi dulu sebelum status Teknisi Menuju Lokasi.',
+                    'technician_id' => 'Tentukan teknisi dulu sebelum mengubah status ke ' . $newStatus->label() . '.',
                 ]);
             }
 
@@ -53,20 +59,24 @@ class BookingStatusService
                 ]);
             }
 
-            // Anti-bentrok jadwal teknisi di tanggal dan jam kunjungan yang sama.
+            // Berlaku hanya di hari yang sama: teknisi tidak bisa dipakai ke pesanan lain di tanggal yang sama
+            // selama pesanan yang sedang dia tangani di tanggal tersebut belum Selesai & Lunas (dan belum Dibatalkan).
             if ($newTechId !== null && $newStatus !== BookingStatus::Dibatalkan) {
-                $conflict = Booking::where('technician_id', $newTechId)
+                $unfinishedSameDay = Booking::where('technician_id', $newTechId)
                     ->where('visit_date', $booking->visit_date->toDateString())
-                    ->where('visit_time', $booking->visit_time)
                     ->where('id', '!=', $booking->id)
-                    ->where('status', '!=', BookingStatus::Dibatalkan->value)
+                    ->whereNotIn('status', [
+                        BookingStatus::Dibatalkan->value,
+                        BookingStatus::SelesaiLunas->value,
+                    ])
+                    ->where('payment_status', '!=', PaymentStatus::Lunas->value)
                     ->lockForUpdate()
                     ->first();
 
-                if ($conflict) {
+                if ($unfinishedSameDay) {
                     $techName = $technician?->name ?? 'Teknisi ini';
                     throw ValidationException::withMessages([
-                        'technician_id' => "{$techName} sudah bertugas di pesanan {$conflict->code} pada tanggal dan jam yang sama.",
+                        'technician_id' => "{$techName} masih menangani pesanan {$unfinishedSameDay->code} di tanggal yang sama yang belum selesai/dikonfirmasi pembayarannya.",
                     ]);
                 }
             }
@@ -101,6 +111,7 @@ class BookingStatusService
                 'user_id' => $admin->id,
                 'actor_label' => 'Admin: ' . ($admin->username ?: $admin->name),
                 'note' => $notes ? implode(' | ', $notes) : null,
+                'created_at' => now(),
             ]);
 
             return true;

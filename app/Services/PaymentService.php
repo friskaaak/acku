@@ -51,16 +51,14 @@ class PaymentService
                 'settle' => 'Pesanan yang sudah dibatalkan tidak bisa dilunasi.',
             ]);
         }
-
+        if ($booking->status !== BookingStatus::SedangDikerjakan) {
+            throw ValidationException::withMessages([
+                'settle' => 'Pelunasan hanya bisa dilakukan saat status pesanan Sedang Dikerjakan.',
+            ]);
+        }
         if (! $booking->technician) {
             throw ValidationException::withMessages([
                 'settle' => 'Tugaskan teknisi dulu sebelum pelunasan.',
-            ]);
-        }
-
-        if (! in_array($booking->status, [BookingStatus::Dikonfirmasi, BookingStatus::TeknisiMenuju], true)) {
-            throw ValidationException::withMessages([
-                'settle' => 'Konfirmasi jadwal pesanan dulu sebelum pelunasan.',
             ]);
         }
 
@@ -72,7 +70,7 @@ class PaymentService
             ->map(fn ($row) => ['name' => trim($row['name']), 'amount' => (int) $row['amount']])
             ->values();
 
-       $extraTotal = (int) $extras->sum('amount');
+        $extraTotal = (int) $extras->sum('amount');
         $subtotal = $servicePrice + $extraTotal;
         $discountPercent = isset($data['discount_percent']) ? (float) $data['discount_percent'] : 0.0;
 
@@ -98,7 +96,7 @@ class PaymentService
             $booking->costItems()->create($extra);
         }
 
-      $booking->forceFill([
+        $booking->forceFill([
             'final_service_price' => $servicePrice,
             'final_discount' => $discount,
             'final_total' => $grandTotal,
@@ -155,13 +153,14 @@ class PaymentService
         }
 
         // ---------- Riwayat / jejak audit admin ----------
-       BookingStatusHistory::create([
+        BookingStatusHistory::create([
             'booking_id' => $booking->id,
             'from_status' => $oldStatus,
             'to_status' => BookingStatus::SelesaiLunas,
             'user_id' => $admin->id,
             'actor_label' => 'Admin: ' . ($admin->username ?: $admin->name),
             'note' => 'Teknisi ' . $booking->technician->name . ' mengonfirmasi pembayaran tunai dari pelanggan; pelunasan disahkan admin. Receipt ' . $receipt->receipt_number . '.',
+            'created_at' => now(),
         ]);
 
         return $receipt;

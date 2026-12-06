@@ -16,29 +16,52 @@ class OperasionalAdminLengkapTest extends TestCase
     use SafeRefreshDatabase;
     use BuildsAckuData;
 
-    public function test_teknisi_tidak_bisa_ditugaskan_pada_tanggal_dan_jam_yang_bentrok(): void
+    public function test_teknisi_terkunci_di_hari_yang_sama_sampai_lunas_namun_bisa_dipakai_di_hari_berbeda(): void
     {
         $admin = $this->admin();
         $teknisi = $this->makeTechnician(['name' => 'Pak Budi']);
-        $tanggal = $this->tomorrowDate();
+        $hariIni = now()->toDateString();
+        $besok = now()->addDay()->toDateString();
 
-        $booking1 = $this->makeBooking(['visit_date' => $tanggal, 'visit_time' => '09.00']);
-        $booking2 = $this->makeBooking(['visit_date' => $tanggal, 'visit_time' => '09.00']);
+        $bookingHariIni1 = $this->makeBooking(['visit_date' => $hariIni, 'visit_time' => '09.00']);
+        $bookingHariIni2 = $this->makeBooking(['visit_date' => $hariIni, 'visit_time' => '13.00']);
+        $bookingBesok = $this->makeBooking(['visit_date' => $besok, 'visit_time' => '09.00']);
 
+        // Tugaskan teknisi ke pesanan 1 hari ini (belum lunas)
         $this->actingAs($admin)
-            ->patch(route('admin.bookings.update', $booking1), [
+            ->patch(route('admin.bookings.update', $bookingHariIni1), [
                 'status' => BookingStatus::Dikonfirmasi->value,
                 'technician_id' => $teknisi->id,
             ])
-            ->assertRedirect(route('admin.bookings.show', $booking1));
+            ->assertRedirect(route('admin.bookings.show', $bookingHariIni1));
 
-        // Penugasan teknisi yang sama di tanggal dan jam yang sama harus ditolak
+        // Di hari yang sama, teknisi tidak bisa dipakai ke pesanan 2 sebelum pesanan 1 lunas
         $this->actingAs($admin)
-            ->patch(route('admin.bookings.update', $booking2), [
+            ->patch(route('admin.bookings.update', $bookingHariIni2), [
                 'status' => BookingStatus::Dikonfirmasi->value,
                 'technician_id' => $teknisi->id,
             ])
             ->assertSessionHasErrors('technician_id');
+
+        // Di hari berbeda (besok), teknisi tetap bisa ditugaskan
+        $this->actingAs($admin)
+            ->patch(route('admin.bookings.update', $bookingBesok), [
+                'status' => BookingStatus::Dikonfirmasi->value,
+                'technician_id' => $teknisi->id,
+            ])
+            ->assertRedirect(route('admin.bookings.show', $bookingBesok));
+
+        // Setelah pesanan 1 hari ini dilunasi, teknisi bebas dipakai ke pesanan 2 di hari yang sama
+        $this->actingAs($admin)
+            ->post(route('admin.bookings.settle', $bookingHariIni1), $this->settlePayload())
+            ->assertRedirect(route('admin.bookings.receipt', $bookingHariIni1));
+
+        $this->actingAs($admin)
+            ->patch(route('admin.bookings.update', $bookingHariIni2), [
+                'status' => BookingStatus::Dikonfirmasi->value,
+                'technician_id' => $teknisi->id,
+            ])
+            ->assertRedirect(route('admin.bookings.show', $bookingHariIni2));
     }
 
     public function test_pembatalan_pesanan_mengembalikan_kuota_slot_jam(): void
@@ -66,7 +89,6 @@ class OperasionalAdminLengkapTest extends TestCase
         $admin = $this->admin();
         $booking = $this->readyBooking();
 
-        // Log pengingat pelanggan & teknisi
         $this->actingAs($admin)
             ->postJson(route('admin.bookings.whatsapp.log', $booking), ['type' => 'pengingat_pelanggan'])
             ->assertOk();
@@ -75,7 +97,6 @@ class OperasionalAdminLengkapTest extends TestCase
             ->postJson(route('admin.bookings.whatsapp.log', $booking), ['type' => 'info_teknisi'])
             ->assertOk();
 
-        // Pelunasan dengan upload foto sebelum & sesudah
         $this->actingAs($admin)
             ->post(route('admin.bookings.settle', $booking), $this->settlePayload([
                 'before_photo' => UploadedFile::fake()->image('sebelum.jpg'),
@@ -110,7 +131,6 @@ class OperasionalAdminLengkapTest extends TestCase
 
         $this->assertFalse($review->fresh()->is_visible);
 
-        // Tambah area & teknisi dari Master Data
         $this->actingAs($admin)
             ->post(route('admin.master.areas.store'), ['name' => 'Tegal Selatan'])
             ->assertRedirect();

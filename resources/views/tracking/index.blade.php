@@ -65,6 +65,7 @@
                         BookingStatus::Diterima => 'Pesananmu sudah kami terima. Kami akan konfirmasi jadwal lewat WhatsApp.',
                         BookingStatus::Dikonfirmasi => 'Jadwal kamu sudah dikonfirmasi. Teknisi akan datang sesuai jadwal.',
                         BookingStatus::TeknisiMenuju => 'Teknisi sedang menuju lokasi kamu.',
+                        BookingStatus::SedangDikerjakan => 'Teknisi sedang mengerjakan layanan AC kamu di lokasi.',
                         BookingStatus::SelesaiLunas => 'Teknisi sudah mengonfirmasi pembayaran tunai dari kamu dan pesanan telah diselesaikan.',
                         BookingStatus::Dibatalkan => 'Pesanan ini telah dibatalkan. Silakan buat pesanan baru jika masih membutuhkan teknisi.',
                     };
@@ -92,7 +93,7 @@
                                 @foreach (BookingStatus::progressCases() as $case)
                                     @php
                                         $n = $case->step();
-                                        if ($n < $current || ($n === $current && $current === 4)) {
+                                        if ($n < $current || ($n === $current && $current === 5)) {
                                             $state = 'done'; $stateText = 'Selesai';
                                         } elseif ($n === $current) {
                                             $state = 'current'; $stateText = 'Saat ini';

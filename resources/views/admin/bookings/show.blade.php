@@ -10,7 +10,7 @@
     $phoneLocal = '0' . substr($booking->customer_phone, 2);
     $isCancelled = $booking->status === BookingStatus::Dibatalkan;
     $locked = $booking->isPaid() || $booking->status === BookingStatus::SelesaiLunas;
-    $statusOk = in_array($booking->status, [BookingStatus::Dikonfirmasi, BookingStatus::TeknisiMenuju], true);
+    $statusOk = $booking->status === BookingStatus::SedangDikerjakan;
     $canSettle = ! $locked && ! $isCancelled && $booking->technician_id && $statusOk;
     $waText = 'Halo ' . $booking->customer_name . ', ini ACKU. Kami mau menghubungi soal pesanan ' . $booking->code . '.';
     $extraRows = array_values(old('extras', [['name' => '', 'amount' => '']]));
@@ -241,10 +241,10 @@
                                 </div>
                             @elseif (! $canSettle)
                                 <div class="alert bg-acku-soft border-0 mb-0">
-                                    Form penyelesaian aktif setelah di tab <strong>1. Kelola Pesanan</strong>:
+                                    Form penyelesaian hanya aktif jika di tab <strong>1. Kelola Pesanan</strong>:
                                     <ul class="mb-0 mt-1">
-                                        @unless ($statusOk)<li>jadwal dikonfirmasi (status Dikonfirmasi atau Teknisi Menuju Lokasi)</li>@endunless
-                                        @unless ($booking->technician_id)<li>teknisi ditugaskan dan perubahan disimpan</li>@endunless
+                                        @unless ($statusOk)<li>status pesanan sudah <strong>Sedang Dikerjakan</strong></li>@endunless
+                                        @unless ($booking->technician_id)<li>teknisi sudah ditugaskan dan perubahan disimpan</li>@endunless
                                     </ul>
                                 </div>
                             @else
