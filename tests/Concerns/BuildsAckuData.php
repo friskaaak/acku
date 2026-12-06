@@ -167,14 +167,14 @@ trait BuildsAckuData
         ], $override);
     }
 
-    protected function settlePayload(array $override = []): array
+protected function settlePayload(array $override = []): array
     {
         return array_merge([
             'service_price' => 100000,
             'extras' => [
                 ['name' => 'Isi Freon', 'amount' => 50000],
             ],
-            'discount' => 10000,
+            'discount_percent' => 10,
             'completion_notes' => 'Pekerjaan selesai dan normal.',
             'price_confirmed' => '1',
             'cash_confirmed' => '1',

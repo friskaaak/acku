@@ -67,13 +67,21 @@ class PaymentService
             ->map(fn ($row) => ['name' => trim($row['name']), 'amount' => (int) $row['amount']])
             ->values();
 
-        $extraTotal = (int) $extras->sum('amount');
-        $discount = (int) ($data['discount'] ?? 0);
-        $grandTotal = $servicePrice + $extraTotal - $discount;
+       $extraTotal = (int) $extras->sum('amount');
+        $subtotal = $servicePrice + $extraTotal;
+        $discountPercent = isset($data['discount_percent']) ? (float) $data['discount_percent'] : 0.0;
 
-        if ($servicePrice < 0 || $discount < 0 || $grandTotal < 0) {
+        if ($discountPercent > 0) {
+            $discount = (int) round($subtotal * ($discountPercent / 100));
+        } else {
+            $discount = (int) ($data['discount'] ?? 0);
+        }
+
+        $grandTotal = $subtotal - $discount;
+
+        if ($servicePrice < 0 || $discountPercent < 0 || $discountPercent > 100 || $discount < 0 || $grandTotal < 0) {
             throw ValidationException::withMessages([
-                'discount' => 'Diskon tidak boleh lebih besar dari total biaya.',
+                'discount_percent' => 'Diskon tidak boleh lebih dari 100% total biaya.',
             ]);
         }
 
@@ -125,7 +133,8 @@ class PaymentService
             $lines[] = ['extra', $extra['name'], $extra['amount']];
         }
         if ($discount > 0) {
-            $lines[] = ['discount', 'Diskon', $discount];
+            $pctLabel = rtrim(rtrim(number_format($discountPercent, 2, ',', ''), '0'), ',');
+            $lines[] = ['discount', $discountPercent > 0 ? "Diskon ({$pctLabel}%)" : 'Diskon', $discount];
         }
 
         foreach ($lines as $i => [$type, $label, $amount]) {
@@ -139,13 +148,13 @@ class PaymentService
         }
 
         // ---------- Riwayat / jejak audit admin ----------
-        BookingStatusHistory::create([
+       BookingStatusHistory::create([
             'booking_id' => $booking->id,
             'from_status' => $oldStatus,
             'to_status' => BookingStatus::SelesaiLunas,
             'user_id' => $admin->id,
             'actor_label' => 'Admin: ' . ($admin->username ?: $admin->name),
-            'note' => 'Tunai diterima teknisi, pelunasan dikonfirmasi admin. Receipt ' . $receipt->receipt_number . '.',
+            'note' => 'Teknisi ' . $booking->technician->name . ' mengonfirmasi pembayaran tunai dari pelanggan; pelunasan disahkan admin. Receipt ' . $receipt->receipt_number . '.',
         ]);
 
         return $receipt;

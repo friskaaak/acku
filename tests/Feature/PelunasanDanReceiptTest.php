@@ -14,16 +14,20 @@ class PelunasanDanReceiptTest extends TestCase
     use SafeRefreshDatabase;
     use BuildsAckuData;
 
-    public function test_admin_dapat_melunasi_pesanan_dan_menerbitkan_receipt(): void
+public function test_admin_dapat_melunasi_pesanan_dan_menerbitkan_receipt(): void
     {
         $admin = $this->admin();
         $booking = $this->readyBooking();
 
+        // 100.000 + 30.000 + 30.000 = 160.000; diskon 10% = 16.000 -> total 144.000
         $this->actingAs($admin)
             ->post(route('admin.bookings.settle', $booking), $this->settlePayload([
-                'service_price' => 100000,
-                'extras' => [['name' => 'Tambah Freon', 'amount' => 50000]],
-                'discount' => 10000,
+                'service_price' => '100.000',
+                'extras' => [
+                    ['name' => 'Tambah Freon', 'amount' => '30.000'],
+                    ['name' => 'Kabel Tambahan', 'amount' => '30,000'],
+                ],
+                'discount_percent' => 10,
             ]))
             ->assertRedirect(route('admin.bookings.receipt', $booking));
 
@@ -34,9 +38,9 @@ class PelunasanDanReceiptTest extends TestCase
         $this->assertSame(BookingStatus::SelesaiLunas, $booking->status);
         $this->assertSame(PaymentStatus::Lunas, $booking->payment_status);
         $this->assertSame(100000, $receipt->service_total);
-        $this->assertSame(50000, $receipt->extra_total);
-        $this->assertSame(10000, $receipt->discount_total);
-        $this->assertSame(140000, $receipt->grand_total);
+        $this->assertSame(60000, $receipt->extra_total);
+        $this->assertSame(16000, $receipt->discount_total);
+        $this->assertSame(144000, $receipt->grand_total);
 
         // Pelunasan ulang ditolak tanpa membuat receipt ganda
         $this->actingAs($admin)
