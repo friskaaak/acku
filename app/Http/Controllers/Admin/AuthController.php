@@ -15,7 +15,7 @@ class AuthController extends Controller
     public function showLogin()
     {
         if (Auth::check()) {
-            return redirect()->route('admin.bookings.index');
+            return redirect()->route('admin.dashboard');
         }
 
         return view('admin.login');
@@ -48,7 +48,7 @@ class AuthController extends Controller
             RateLimiter::clear($key);
             $request->session()->regenerate();
 
-            return redirect()->route('admin.bookings.index');
+            return redirect()->route('admin.dashboard');
         }
 
         RateLimiter::hit($key, self::DECAY_SECONDS);
