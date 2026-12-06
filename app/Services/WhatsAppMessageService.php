@@ -12,6 +12,38 @@ use App\Support\Rupiah;
  */
 class WhatsAppMessageService
 {
+
+
+    /** Bukti pemesanan langsung untuk disimpan ke WhatsApp pelanggan saat baru memesan. */
+    public function bookingSlip(Booking $booking): string
+    {
+        $booking->loadMissing(['service', 'serviceArea']);
+
+        $pk = rtrim(rtrim((string) $booking->ac_capacity, '0'), '.');
+        $schedule = $booking->visit_date->locale('id')->translatedFormat('l, j F Y') . ', ' . $booking->visit_time;
+        $price = $booking->estimated_price !== null
+            ? Rupiah::format($booking->estimated_price)
+            : 'Harga menyesuaikan';
+
+        return implode("\n", [
+            '*BUKTI PEMESANAN ACKU*',
+            'Simpan pesan ini agar kode pesanan tidak hilang.',
+            '',
+            'Kode Pesanan: *' . $booking->code . '*',
+            'Nama: ' . $booking->customer_name,
+            'Layanan: ' . $booking->service->name . ' (' . $booking->quantity . ' unit, AC ' . $booking->ac_type . ' ' . $pk . ' PK)',
+            'Jadwal: ' . $schedule,
+            'Area: ' . $booking->serviceArea->name,
+            'Alamat: ' . $booking->address,
+            'Estimasi Harga: ' . $price,
+            'Pembayaran: Tunai (COD) setelah pekerjaan selesai',
+            '',
+            'Cek status pesanan kapan saja:',
+            route('tracking.form'),
+        ]);
+    }
+
+
     /** Template 1: Konfirmasi Pesanan. */
     public function confirmation(Booking $booking): string
     {

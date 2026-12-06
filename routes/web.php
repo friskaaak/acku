@@ -29,6 +29,7 @@ Route::get('/pesan', [BookingController::class, 'create'])->name('bookings.creat
 Route::post('/pesan', [BookingController::class, 'store'])->middleware('throttle:10,1,pesan-kirim')->name('bookings.store');
 Route::get('/pesan/slot', [BookingController::class, 'slots'])->middleware('throttle:60,1,pesan-slot')->name('bookings.slots');
 Route::get('/pesanan-berhasil', [BookingController::class, 'success'])->name('bookings.success');
+Route::get('/pesanan-berhasil/pdf', [BookingController::class, 'receiptPdf'])->name('bookings.receipt.pdf');
 
 Route::get('/cek-pesanan', [TrackingController::class, 'form'])->name('tracking.form');
 Route::post('/cek-pesanan', [TrackingController::class, 'check'])->middleware('throttle:20,1,cek-pesanan')->name('tracking.check');

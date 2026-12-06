@@ -71,11 +71,14 @@
                 </div>
             </div>
 
-            <div class="d-grid d-md-flex gap-2 justify-content-center mb-3">
+           <div class="d-grid d-md-flex flex-wrap gap-2 justify-content-center mb-3">
                 <a class="btn btn-primary rounded-pill px-4" target="_blank" rel="noopener noreferrer"
-                   href="{{ \App\Support\WhatsApp::link($waText) }}"><i class="bi bi-whatsapp me-1" aria-hidden="true"></i>Chat via WhatsApp</a>
+                   href="{{ $waCustomerUrl }}"><i class="bi bi-whatsapp me-1" aria-hidden="true"></i>Kirim ke WhatsApp Saya</a>
+                <a class="btn btn-outline-primary rounded-pill px-4"
+                   href="{{ route('bookings.receipt.pdf') }}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Download Bukti (PDF)</a>
+                <a class="btn btn-outline-primary rounded-pill px-4" target="_blank" rel="noopener noreferrer"
+                   href="{{ \App\Support\WhatsApp::link($waText) }}"><i class="bi bi-headset me-1" aria-hidden="true"></i>Chat Admin</a>
                 <a class="btn btn-outline-primary rounded-pill px-4" href="{{ url('/cek-pesanan') }}">Cek Status Pesanan</a>
-                <a class="btn btn-outline-primary rounded-pill px-4" href="{{ route('home') }}">Kembali ke Beranda</a>
             </div>
 
             <p class="text-center small text-secondary">
@@ -115,6 +118,9 @@
             fallback(code);
         }
     });
+    @if (session('auto_open_wa'))
+    window.open(@json($waCustomerUrl), '_blank', 'noopener,noreferrer');
+    @endif
 })();
 </script>
 @endpush

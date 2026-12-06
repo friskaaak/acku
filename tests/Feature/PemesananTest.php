@@ -68,4 +68,32 @@ class PemesananTest extends TestCase
 
         $this->assertSame(0, Booking::count());
     }
+    public function test_bukti_pemesanan_pdf_dapat_diunduh_setelah_memesan(): void
+    {
+        $this->makeTechnician();
+        $token = 'token-pdf-1';
+        $payload = $this->bookingPayload([
+            'submission_token' => $token,
+            'customer_phone' => '081234567890',
+        ]);
+
+        // Tanpa sesi pemesanan, unduh PDF diarahkan ke beranda
+        $this->get(route('bookings.receipt.pdf'))
+            ->assertRedirect(route('home'));
+
+        $this->withBookingToken($token)->post(route('bookings.store'), $payload)
+            ->assertRedirect(route('bookings.success'));
+
+        $booking = Booking::firstOrFail();
+
+        $this->get(route('bookings.success'))
+            ->assertOk()
+            ->assertSee('https://wa.me/6281234567890?text=')
+            ->assertSee(route('bookings.receipt.pdf'));
+
+        $this->get(route('bookings.receipt.pdf'))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    }
 }
+

@@ -12,6 +12,9 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use App\Services\WhatsAppMessageService;
+use App\Support\WhatsApp;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Throwable;
 
 class BookingController extends Controller
@@ -78,7 +81,9 @@ class BookingController extends Controller
             'booking_success_id' => $booking->id,
         ]);
 
-        return redirect()->route('bookings.success');
+        return redirect()
+            ->route('bookings.success')
+            ->with('auto_open_wa', true);
     }
 
     /** JSON ketersediaan slot untuk satu tanggal. */
@@ -101,7 +106,7 @@ class BookingController extends Controller
         ]);
     }
 
-    public function success()
+    public function success(WhatsAppMessageService $messages)
     {
         $id = session('booking_success_id');
         $booking = $id ? Booking::with(['service', 'serviceArea'])->find($id) : null;
@@ -111,6 +116,28 @@ class BookingController extends Controller
                 ->with('info', 'Kode pesanan hanya tampil sesaat setelah kamu memesan. Untuk melihat status, pakai Cek Pesanan.');
         }
 
-        return view('bookings.success', ['booking' => $booking]);
+        $waCustomerUrl = WhatsApp::link($messages->bookingSlip($booking), $booking->customer_phone);
+
+        return view('bookings.success', [
+            'booking' => $booking,
+            'waCustomerUrl' => $waCustomerUrl,
+        ]);
+    }
+
+    public function receiptPdf()
+    {
+        $id = session('booking_success_id');
+        $booking = $id ? Booking::with(['service', 'serviceArea'])->find($id) : null;
+
+        if (! $booking) {
+            return redirect()->route('home')
+                ->with('info', 'Bukti pemesanan hanya bisa diunduh sesaat setelah memesan.');
+        }
+
+        $filename = 'bukti-pesanan-' . preg_replace('/[^A-Za-z0-9\-]/', '', $booking->code) . '.pdf';
+
+        return Pdf::loadView('bookings.receipt-pdf', ['booking' => $booking])
+            ->setPaper('a4', 'portrait')
+            ->download($filename);
     }
 }
