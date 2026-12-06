@@ -117,7 +117,7 @@ trait BuildsAckuData
         $tech = $force['technician_id'] ?? $this->makeTechnician()->id;
 
         return $this->makeBooking($override, array_merge([
-            'status' => BookingStatus::Dikonfirmasi,
+            'status' => BookingStatus::SedangDikerjakan,
             'payment_status' => PaymentStatus::BelumLunas,
             'technician_id' => $tech,
         ], $force));
@@ -167,7 +167,7 @@ trait BuildsAckuData
         ], $override);
     }
 
-protected function settlePayload(array $override = []): array
+    protected function settlePayload(array $override = []): array
     {
         return array_merge([
             'service_price' => 100000,

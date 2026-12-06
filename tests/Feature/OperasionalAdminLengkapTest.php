@@ -51,11 +51,19 @@ class OperasionalAdminLengkapTest extends TestCase
             ])
             ->assertRedirect(route('admin.bookings.show', $bookingBesok));
 
-        // Setelah pesanan 1 hari ini dilunasi, teknisi bebas dipakai ke pesanan 2 di hari yang sama
+        // Ubah status pesanan 1 menjadi Sedang Dikerjakan, lalu lunasi
+        $this->actingAs($admin)
+            ->patch(route('admin.bookings.update', $bookingHariIni1), [
+                'status' => BookingStatus::SedangDikerjakan->value,
+                'technician_id' => $teknisi->id,
+            ])
+            ->assertRedirect(route('admin.bookings.show', $bookingHariIni1));
+
         $this->actingAs($admin)
             ->post(route('admin.bookings.settle', $bookingHariIni1), $this->settlePayload())
             ->assertRedirect(route('admin.bookings.receipt', $bookingHariIni1));
 
+        // Setelah pesanan 1 lunas, teknisi bebas dipakai ke pesanan 2 di hari yang sama
         $this->actingAs($admin)
             ->patch(route('admin.bookings.update', $bookingHariIni2), [
                 'status' => BookingStatus::Dikonfirmasi->value,
