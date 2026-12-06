@@ -1,18 +1,17 @@
-@extends('admin.layouts.admin')
+@extends('layouts.app')
 
-@section('title', 'Masuk')
-@section('hide_nav', '1')
+@section('title', 'Masuk Admin')
 
 @section('content')
-<div class="container login-wrap">
-    <div class="row justify-content-center w-100">
+<section class="container py-5 d-flex align-items-center" style="min-height: 68vh;">
+    <div class="row justify-content-center w-100 mx-0">
         <div class="col-12 col-sm-10 col-md-6 col-lg-4">
             <div class="text-center mb-3">
                 <span class="acku-logo">ACKU</span>
                 <div class="text-secondary small">Masuk Admin</div>
             </div>
 
-            <div class="card">
+            <div class="card shadow-sm">
                 <div class="card-body p-4">
                     @if ($errors->has('login'))
                         <div class="alert alert-danger" role="alert">{{ $errors->first('login') }}</div>
@@ -36,9 +35,15 @@
                         </div>
                         <button type="submit" class="btn btn-primary w-100 rounded-pill">Masuk</button>
                     </form>
+
+                    <div class="text-center mt-3 pt-3 border-top">
+                        <a href="{{ route('home') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Kembali ke Beranda
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
-</div>
+</section>
 @endsection

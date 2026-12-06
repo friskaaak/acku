@@ -16,6 +16,12 @@ class AdminAuthDanPesananTest extends TestCase
     {
         $this->get(route('admin.bookings.index'))
             ->assertRedirect(route('admin.login'));
+
+        $this->get(route('admin.login'))
+            ->assertOk()
+            ->assertSee('Masuk Admin')
+            ->assertSee('Kembali ke Beranda')
+            ->assertSee(route('home'));
     }
 
     public function test_admin_dapat_login_dan_logout(): void
