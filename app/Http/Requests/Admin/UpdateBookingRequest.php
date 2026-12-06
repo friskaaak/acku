@@ -16,11 +16,11 @@ class UpdateBookingRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // Selesai & Lunas sengaja tidak ada: hanya lewat proses pelunasan (Fase 7).
             'status' => ['required', Rule::in([
                 BookingStatus::Diterima->value,
                 BookingStatus::Dikonfirmasi->value,
                 BookingStatus::TeknisiMenuju->value,
+                BookingStatus::Dibatalkan->value,
             ])],
             'technician_id' => ['nullable', 'integer', 'exists:technicians,id'],
             'note' => ['nullable', 'string', 'max:255'],

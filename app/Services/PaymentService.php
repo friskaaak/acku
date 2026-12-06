@@ -46,6 +46,11 @@ class PaymentService
         if ($booking->isPaid() || $booking->status === BookingStatus::SelesaiLunas || $booking->receipt()->exists()) {
             throw new BookingAlreadyPaid();
         }
+        if ($booking->status === BookingStatus::Dibatalkan) {
+            throw ValidationException::withMessages([
+                'settle' => 'Pesanan yang sudah dibatalkan tidak bisa dilunasi.',
+            ]);
+        }
 
         if (! $booking->technician) {
             throw ValidationException::withMessages([
@@ -93,11 +98,13 @@ class PaymentService
             $booking->costItems()->create($extra);
         }
 
-        $booking->forceFill([
+      $booking->forceFill([
             'final_service_price' => $servicePrice,
             'final_discount' => $discount,
             'final_total' => $grandTotal,
             'completion_notes' => filled($data['completion_notes'] ?? null) ? trim($data['completion_notes']) : null,
+            'before_photo_path' => $data['before_photo_path'] ?? $booking->before_photo_path,
+            'after_photo_path' => $data['after_photo_path'] ?? $booking->after_photo_path,
             'completed_at' => $now,
             'paid_at' => $now,
             'payment_status' => PaymentStatus::Lunas,

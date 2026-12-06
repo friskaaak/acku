@@ -71,6 +71,8 @@ class SettleBookingRequest extends FormRequest
             'completion_notes' => ['nullable', 'string', 'max:1000'],
             'price_confirmed' => ['accepted'],
             'cash_confirmed' => ['accepted'],
+            'before_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'after_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ];
     }
 

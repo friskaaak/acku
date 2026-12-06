@@ -28,6 +28,13 @@
                 <h6>Tentang</h6>
                 <ul class="list-unstyled mb-0">
                     <li><a href="{{ url('/tentang') }}">Tentang ACKU</a></li>
+                    <li>
+                        @auth
+                            <a href="{{ route('admin.home') }}">Panel Admin</a>
+                        @else
+                            <a href="{{ route('admin.login') }}">Login Admin</a>
+                        @endauth
+                    </li>
                 </ul>
             </div>
         </div>

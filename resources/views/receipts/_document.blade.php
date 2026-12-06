@@ -58,6 +58,26 @@
         </div>
 
         <hr class="my-4">
+    @if ($receipt->booking && ($receipt->booking->before_photo_path || $receipt->booking->after_photo_path))
+            <div class="mb-4">
+                <div class="fw-semibold small text-uppercase text-secondary mb-2">Dokumentasi Pengerjaan</div>
+                <div class="row g-3">
+                    @if ($receipt->booking->before_photo_path && file_exists(public_path('storage/' . $receipt->booking->before_photo_path)))
+                        <div class="col-6">
+                            <div class="small text-secondary mb-1">Sebelum Pengerjaan</div>
+                            <img src="{{ asset('storage/' . $receipt->booking->before_photo_path) }}" alt="Sebelum pengerjaan" class="img-fluid rounded border">
+                        </div>
+                    @endif
+                    @if ($receipt->booking->after_photo_path && file_exists(public_path('storage/' . $receipt->booking->after_photo_path)))
+                        <div class="col-6">
+                            <div class="small text-secondary mb-1">Sesudah Pengerjaan</div>
+                            <img src="{{ asset('storage/' . $receipt->booking->after_photo_path) }}" alt="Sesudah pengerjaan" class="img-fluid rounded border">
+                        </div>
+                    @endif
+                </div>
+            </div>
+            <hr class="my-4">
+        @endif
 
         <dl class="row mb-0 detail-list">
             <dt class="col-5 col-md-4">Metode pembayaran</dt><dd class="col-7 col-md-8">{{ $receipt->payment_method }}</dd>

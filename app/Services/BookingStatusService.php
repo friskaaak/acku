@@ -19,7 +19,6 @@ class BookingStatusService
     public function update(Booking $booking, array $data, User $admin): bool
     {
         return DB::transaction(function () use ($booking, $data, $admin) {
-            // Kunci baris supaya dua admin tidak menimpa perubahan satu sama lain.
             $booking = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
 
             if ($booking->status === BookingStatus::SelesaiLunas || $booking->isPaid()) {
@@ -54,6 +53,24 @@ class BookingStatusService
                 ]);
             }
 
+            // Anti-bentrok jadwal teknisi di tanggal dan jam kunjungan yang sama.
+            if ($newTechId !== null && $newStatus !== BookingStatus::Dibatalkan) {
+                $conflict = Booking::where('technician_id', $newTechId)
+                    ->where('visit_date', $booking->visit_date->toDateString())
+                    ->where('visit_time', $booking->visit_time)
+                    ->where('id', '!=', $booking->id)
+                    ->where('status', '!=', BookingStatus::Dibatalkan->value)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($conflict) {
+                    $techName = $technician?->name ?? 'Teknisi ini';
+                    throw ValidationException::withMessages([
+                        'technician_id' => "{$techName} sudah bertugas di pesanan {$conflict->code} pada tanggal dan jam yang sama.",
+                    ]);
+                }
+            }
+
             $oldStatus = $booking->status;
             $statusChanged = $oldStatus !== $newStatus;
 
@@ -70,11 +87,13 @@ class BookingStatusService
             if ($techChanged) {
                 $notes[] = $technician ? 'Teknisi: ' . $technician->name : 'Teknisi dilepas';
             }
+            if ($statusChanged && $newStatus === BookingStatus::Dibatalkan && blank($data['note'] ?? null)) {
+                $notes[] = 'Pesanan dibatalkan oleh admin.';
+            }
             if (filled($data['note'] ?? null)) {
                 $notes[] = trim($data['note']);
             }
 
-            // Riwayat lama tidak pernah dihapus, hanya ditambah.
             BookingStatusHistory::create([
                 'booking_id' => $booking->id,
                 'from_status' => $oldStatus,

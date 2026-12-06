@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             ServiceAreaSeeder::class,
             TechnicianSeeder::class,
             BookingSeeder::class,
+            ChatbotKnowledgeSeeder::class,
         ]);
     }
 }

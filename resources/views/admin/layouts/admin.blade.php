@@ -24,6 +24,10 @@
                     <span class="badge text-bg-dark">Admin</span>
                     <a class="nav-link px-2 {{ request()->routeIs('admin.bookings.*') ? 'fw-bold' : '' }}"
                        href="{{ route('admin.bookings.index') }}">Pesanan</a>
+                    <a class="nav-link px-2 {{ request()->routeIs('admin.reviews.*') ? 'fw-bold' : '' }}"
+                       href="{{ route('admin.reviews.index') }}">Ulasan</a>
+                    <a class="nav-link px-2 {{ request()->routeIs('admin.master.*') ? 'fw-bold' : '' }}"
+                       href="{{ route('admin.master.index') }}">Master Data</a>
                     <a class="nav-link px-2 {{ request()->routeIs('admin.chatbot.*') ? 'fw-bold' : '' }}"
                        href="{{ route('admin.chatbot.index') }}">Pengetahuan Chatbot</a>
                     <a class="nav-link px-2 {{ request()->routeIs('admin.whatsapp.*') ? 'fw-bold' : '' }}"

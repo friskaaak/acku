@@ -8,20 +8,22 @@
 
     $pk = rtrim(rtrim((string) $booking->ac_capacity, '0'), '.');
     $phoneLocal = '0' . substr($booking->customer_phone, 2);
+    $isCancelled = $booking->status === BookingStatus::Dibatalkan;
     $locked = $booking->isPaid() || $booking->status === BookingStatus::SelesaiLunas;
     $statusOk = in_array($booking->status, [BookingStatus::Dikonfirmasi, BookingStatus::TeknisiMenuju], true);
-    $canSettle = ! $locked && $booking->technician_id && $statusOk;
+    $canSettle = ! $locked && ! $isCancelled && $booking->technician_id && $statusOk;
     $waText = 'Halo ' . $booking->customer_name . ', ini ACKU. Kami mau menghubungi soal pesanan ' . $booking->code . '.';
     $extraRows = array_values(old('extras', [['name' => '', 'amount' => '']]));
     if (count($extraRows) === 0) {
         $extraRows = [['name' => '', 'amount' => '']];
     }
 
-   $settleHasErrors = $errors->hasAny([
+    $settleHasErrors = $errors->hasAny([
         'settle', 'service_price', 'extras', 'extras.*',
-        'discount', 'discount_percent', 'completion_notes', 'price_confirmed', 'cash_confirmed',
+        'discount', 'discount_percent', 'completion_notes',
+        'before_photo', 'after_photo', 'price_confirmed', 'cash_confirmed',
     ]);
-    $openSettleTab = ! $locked && ($settleHasErrors || old('service_price') !== null);
+    $openSettleTab = ! $locked && ! $isCancelled && ($settleHasErrors || old('service_price') !== null);
 @endphp
 
 <div class="container py-4">
@@ -123,16 +125,20 @@
                             <h2 class="h5 mb-1">Kelola Pesanan</h2>
                             <p class="small text-secondary mb-3">Atur penugasan teknisi dan progres jadwal kunjungan.</p>
 
-                            @if ($locked)
+                            @if ($locked || $isCancelled)
                                 <div class="alert bg-acku-soft border-0 mb-0">
                                     <i class="bi bi-lock me-1" aria-hidden="true"></i>
-                                    Pesanan sudah <strong>Selesai &amp; Lunas</strong> karena teknisi telah mengonfirmasi pembayaran tunai dari pelanggan.
-                                    @if ($booking->paid_at)
-                                        <div class="small mt-1">Dilunasi {{ $booking->paid_at->locale('id')->translatedFormat('j M Y, H.i') }} WIB.</div>
-                                    @endif
-                                    @if ($booking->receipt)
-                                        <a class="btn btn-primary btn-sm rounded-pill px-3 mt-2"
-                                           href="{{ route('admin.bookings.receipt', $booking) }}">Lihat Receipt</a>
+                                    @if ($isCancelled)
+                                        Pesanan ini sudah <strong>Dibatalkan</strong> dan tidak dapat diubah lagi.
+                                    @else
+                                        Pesanan sudah <strong>Selesai &amp; Lunas</strong> karena teknisi telah mengonfirmasi pembayaran tunai dari pelanggan.
+                                        @if ($booking->paid_at)
+                                            <div class="small mt-1">Dilunasi {{ $booking->paid_at->locale('id')->translatedFormat('j M Y, H.i') }} WIB.</div>
+                                        @endif
+                                        @if ($booking->receipt)
+                                            <a class="btn btn-primary btn-sm rounded-pill px-3 mt-2"
+                                               href="{{ route('admin.bookings.receipt', $booking) }}">Lihat Receipt</a>
+                                        @endif
                                     @endif
                                 </div>
                             @else
@@ -146,12 +152,19 @@
                                                 class="form-select @error('technician_id') is-invalid @enderror">
                                             <option value="">Belum ditugaskan</option>
                                             @foreach ($technicians as $t)
-                                                <option value="{{ $t->id }}" @selected((string) old('technician_id', $booking->technician_id) === (string) $t->id)>
-                                                    {{ $t->name }}{{ $t->is_active ? '' : ' (tidak aktif)' }}
+                                                @php
+                                                    $busyCode = $busyTechIds[$t->id] ?? null;
+                                                    $otherTimes = $sameDaySchedules[$t->id] ?? [];
+                                                @endphp
+                                                <option value="{{ $t->id }}"
+                                                    @disabled($busyCode !== null)
+                                                    @selected((string) old('technician_id', $booking->technician_id) === (string) $t->id)>
+                                                    {{ $t->name }}{{ $t->is_active ? '' : ' (tidak aktif)' }}{{ $busyCode ? " — Sudah bertugas di {$busyCode}" : ($otherTimes ? ' (Ada jadwal lain jam: ' . implode(', ', $otherTimes) . ')' : '') }}
                                                 </option>
                                             @endforeach
                                         </select>
                                         <div class="invalid-feedback">{{ $errors->first('technician_id') }}</div>
+                                        <div class="form-text">Teknisi yang sudah punya jadwal di tanggal &amp; jam yang sama otomatis dikunci agar tidak bentrok.</div>
                                     </div>
 
                                     <div class="mb-3">
@@ -199,6 +212,32 @@
                                         <a class="btn btn-success btn-sm rounded-pill px-3"
                                            href="{{ route('admin.bookings.receipt', $booking) }}">Lihat Receipt</a>
                                     @endif
+
+                                    {{-- Foto dokumentasi sebelum & sesudah pengerjaan --}}
+                                    @if ($booking->before_photo_path || $booking->after_photo_path)
+                                        <div class="row g-2 mt-3">
+                                            @if ($booking->before_photo_path)
+                                                <div class="col-6">
+                                                    <div class="small fw-semibold mb-1">Foto Sebelum</div>
+                                                    <a href="{{ asset('storage/' . $booking->before_photo_path) }}" target="_blank" rel="noopener">
+                                                        <img src="{{ asset('storage/' . $booking->before_photo_path) }}" alt="Foto sebelum pengerjaan" class="img-fluid rounded border">
+                                                    </a>
+                                                </div>
+                                            @endif
+                                            @if ($booking->after_photo_path)
+                                                <div class="col-6">
+                                                    <div class="small fw-semibold mb-1">Foto Sesudah</div>
+                                                    <a href="{{ asset('storage/' . $booking->after_photo_path) }}" target="_blank" rel="noopener">
+                                                        <img src="{{ asset('storage/' . $booking->after_photo_path) }}" alt="Foto sesudah pengerjaan" class="img-fluid rounded border">
+                                                    </a>
+                                                </div>
+                                            @endif
+                                        </div>
+                                    @endif
+                                </div>
+                            @elseif ($isCancelled)
+                                <div class="alert alert-danger border-0 mb-0">
+                                    Pesanan ini sudah dibatalkan sehingga tidak dapat diproses pelunasannya.
                                 </div>
                             @elseif (! $canSettle)
                                 <div class="alert bg-acku-soft border-0 mb-0">
@@ -218,9 +257,10 @@
                                     </div>
                                 @endif
 
-                                <form id="settle-form" method="POST" action="{{ route('admin.bookings.settle', $booking) }}">
+                                <form id="settle-form" method="POST" action="{{ route('admin.bookings.settle', $booking) }}" enctype="multipart/form-data">
                                     @csrf
-<div class="mb-3">
+
+                                    <div class="mb-3">
                                         <label for="service_price" class="form-label">Harga jasa (total semua unit)</label>
                                         <div class="input-group has-validation">
                                             <span class="input-group-text">Rp</span>
@@ -295,6 +335,24 @@
                                         <textarea id="completion_notes" name="completion_notes" rows="2" maxlength="1000"
                                                   class="form-control @error('completion_notes') is-invalid @enderror">{{ old('completion_notes') }}</textarea>
                                         <div class="invalid-feedback">{{ $errors->first('completion_notes') }}</div>
+                                    </div>
+
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-12 col-sm-6">
+                                            <label for="before_photo" class="form-label">Foto Sebelum (opsional)</label>
+                                            <input type="file" id="before_photo" name="before_photo" accept="image/jpeg,image/png,image/webp"
+                                                   class="form-control form-control-sm @error('before_photo') is-invalid @enderror">
+                                            <div class="invalid-feedback">{{ $errors->first('before_photo') }}</div>
+                                        </div>
+                                        <div class="col-12 col-sm-6">
+                                            <label for="after_photo" class="form-label">Foto Sesudah (opsional)</label>
+                                            <input type="file" id="after_photo" name="after_photo" accept="image/jpeg,image/png,image/webp"
+                                                   class="form-control form-control-sm @error('after_photo') is-invalid @enderror">
+                                            <div class="invalid-feedback">{{ $errors->first('after_photo') }}</div>
+                                        </div>
+                                        <div class="col-12">
+                                            <div class="form-text">Dokumentasi kondisi AC sebelum &amp; sesudah pengerjaan untuk bukti garansi (maks. 4 MB/foto).</div>
+                                        </div>
                                     </div>
 
                                     <div class="form-check mb-3">

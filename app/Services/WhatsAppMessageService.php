@@ -86,4 +86,59 @@ class WhatsAppMessageService
             'Lihat atau unduh receipt: ' . route('receipts.show', $receipt->access_token),
         ]);
     }
+    /** Template 3: Pengingat Kunjungan untuk Pelanggan. */
+    public function customerReminder(Booking $booking): string
+    {
+        $booking->loadMissing(['service', 'technician']);
+
+        $schedule = $booking->visit_date->locale('id')->translatedFormat('l, j F Y') . ', pukul ' . $booking->visit_time;
+        $techLine = $booking->technician
+            ? 'Teknisi bertugas: ' . $booking->technician->name
+            : 'Teknisi ACKU akan segera menghubungi sebelum berangkat.';
+
+        return implode("\n", [
+            'Halo ' . $booking->customer_name . ', ini pengingat jadwal layanan ACKU untuk pesanan *' . $booking->code . '*.',
+            '',
+            'Layanan: ' . $booking->service->name . ' (' . $booking->quantity . ' unit)',
+            'Jadwal kunjungan: ' . $schedule,
+            $techLine,
+            '',
+            'Mohon pastikan ada yang berada di lokasi saat teknisi tiba. Terima kasih!',
+        ]);
+    }
+
+    /** Template 4: Pengingat & Detail Tugas Lapangan untuk Teknisi. */
+    public function technicianAssignment(Booking $booking): string
+    {
+        $booking->loadMissing(['service', 'serviceArea', 'technician']);
+
+        $pk = rtrim(rtrim((string) $booking->ac_capacity, '0'), '.');
+        $schedule = $booking->visit_date->locale('id')->translatedFormat('l, j F Y') . ', pukul ' . $booking->visit_time;
+        $price = $booking->estimated_price !== null
+            ? Rupiah::format($booking->estimated_price)
+            : 'Harga menyesuaikan di lokasi';
+        $techName = $booking->technician?->name ?? 'Rekan Teknisi';
+
+        $lines = [
+            'Halo ' . $techName . ', berikut jadwal & detail tugas ACKU:',
+            '',
+            'Kode Pesanan: *' . $booking->code . '*',
+            'Jadwal: *' . $schedule . '*',
+            'Layanan: ' . $booking->service->name . ' (' . $booking->quantity . ' unit, AC ' . $booking->ac_type . ' ' . $pk . ' PK)',
+            'Pelanggan: ' . $booking->customer_name,
+            'WA Pelanggan: https://wa.me/' . $booking->customer_phone,
+            'Area: ' . $booking->serviceArea->name,
+            'Alamat: ' . $booking->address,
+        ];
+
+        if ($booking->complaint) {
+            $lines[] = 'Keluhan/Catatan: ' . $booking->complaint;
+        }
+
+        $lines[] = 'Estimasi Tagihan COD: ' . $price;
+        $lines[] = '';
+        $lines[] = 'Harap konfirmasi ke pelanggan sebelum berangkat dan kabari admin setelah selesai.';
+
+        return implode("\n", $lines);
+    }
 }

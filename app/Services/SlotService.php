@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Enums\BookingStatus;
 use App\Models\Booking;
+use App\Models\Technician;
 use Carbon\CarbonInterface;
 
 class SlotService
@@ -11,15 +13,18 @@ class SlotService
     public function slotsFor(CarbonInterface $date): array
     {
         $booked = Booking::where('visit_date', $date->toDateString())
+            ->where('status', '!=', BookingStatus::Dibatalkan->value)
             ->selectRaw('visit_time, count(*) as total')
             ->groupBy('visit_time')
             ->pluck('total', 'visit_time');
 
+        $capacity = $this->dailySlotCapacity();
         $slots = [];
+
         foreach (config('acku.time_slots') as $time) {
             $slots[] = [
                 'time' => $time,
-                'available' => $this->isOpen($date, $time, (int) ($booked[$time] ?? 0)),
+                'available' => $this->isOpen($date, $time, (int) ($booked[$time] ?? 0), $capacity),
             ];
         }
 
@@ -33,18 +38,27 @@ class SlotService
             return false;
         }
 
-        $query = Booking::where('visit_date', $date->toDateString())->where('visit_time', $time);
+        $query = Booking::where('visit_date', $date->toDateString())
+            ->where('visit_time', $time)
+            ->where('status', '!=', BookingStatus::Dibatalkan->value);
 
         $count = $lock
             ? $query->lockForUpdate()->pluck('id')->count()
             : $query->count();
 
-        return $this->isOpen($date, $time, $count);
+        return $this->isOpen($date, $time, $count, $this->dailySlotCapacity());
     }
 
-    private function isOpen(CarbonInterface $date, string $time, int $count): bool
+    private function dailySlotCapacity(): int
     {
-        if ($count >= config('acku.slot_capacity')) {
+        $activeTechs = Technician::where('is_active', true)->count();
+
+        return $activeTechs > 0 ? $activeTechs : (int) config('acku.slot_capacity', 2);
+    }
+
+    private function isOpen(CarbonInterface $date, string $time, int $count, int $capacity): bool
+    {
+        if ($count >= $capacity) {
             return false;
         }
 

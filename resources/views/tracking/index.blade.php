@@ -54,11 +54,11 @@
             {{-- Hasil: hanya muncul kalau kode dan nomor cocok --}}
             @isset($booking)
                 @php
-
                     $status = $booking->status;
                     $current = $status->step();
                     $lastUpdate = $booking->histories->last()?->created_at ?? $booking->updated_at;
                     $pk = rtrim(rtrim((string) $booking->ac_capacity, '0'), '.');
+                    $isCancelled = $status === BookingStatus::Dibatalkan;
                     $isFinished = $status === BookingStatus::SelesaiLunas && $booking->isPaid();
 
                     $statusMessage = match ($status) {
@@ -66,6 +66,7 @@
                         BookingStatus::Dikonfirmasi => 'Jadwal kamu sudah dikonfirmasi. Teknisi akan datang sesuai jadwal.',
                         BookingStatus::TeknisiMenuju => 'Teknisi sedang menuju lokasi kamu.',
                         BookingStatus::SelesaiLunas => 'Teknisi sudah mengonfirmasi pembayaran tunai dari kamu dan pesanan telah diselesaikan.',
+                        BookingStatus::Dibatalkan => 'Pesanan ini telah dibatalkan. Silakan buat pesanan baru jika masih membutuhkan teknisi.',
                     };
 
                     $canViewReceipt = $isFinished && $booking->receipt && \Illuminate\Support\Facades\Route::has('receipts.show');
@@ -86,35 +87,37 @@
                             </div>
                         </div>
 
-                        <ol class="stepper mb-4">
-                            @foreach (BookingStatus::cases() as $case)
-                                @php
-                                    $n = $case->step();
-                                    if ($n < $current || ($n === $current && $current === 4)) {
-                                        $state = 'done'; $stateText = 'Selesai';
-                                    } elseif ($n === $current) {
-                                        $state = 'current'; $stateText = 'Saat ini';
-                                    } else {
-                                        $state = 'wait'; $stateText = 'Menunggu';
-                                    }
-                                @endphp
-                                <li class="stepper-item stepper-{{ $state }}" @if ($state === 'current') aria-current="step" @endif>
-                                    <span class="stepper-dot">
-                                        @if ($state === 'done')
-                                            <i class="bi bi-check-lg" aria-hidden="true"></i>
-                                        @else
-                                            {{ $n }}
-                                        @endif
-                                    </span>
-                                    <span class="stepper-text">
-                                        <span class="stepper-label">{{ $case->stepLabel() }}</span>
-                                        <span class="stepper-state">{{ $stateText }}</span>
-                                    </span>
-                                </li>
-                            @endforeach
-                        </ol>
+                        @unless ($isCancelled)
+                            <ol class="stepper mb-4">
+                                @foreach (BookingStatus::progressCases() as $case)
+                                    @php
+                                        $n = $case->step();
+                                        if ($n < $current || ($n === $current && $current === 4)) {
+                                            $state = 'done'; $stateText = 'Selesai';
+                                        } elseif ($n === $current) {
+                                            $state = 'current'; $stateText = 'Saat ini';
+                                        } else {
+                                            $state = 'wait'; $stateText = 'Menunggu';
+                                        }
+                                    @endphp
+                                    <li class="stepper-item stepper-{{ $state }}" @if ($state === 'current') aria-current="step" @endif>
+                                        <span class="stepper-dot">
+                                            @if ($state === 'done')
+                                                <i class="bi bi-check-lg" aria-hidden="true"></i>
+                                            @else
+                                                {{ $n }}
+                                            @endif
+                                        </span>
+                                        <span class="stepper-text">
+                                            <span class="stepper-label">{{ $case->stepLabel() }}</span>
+                                            <span class="stepper-state">{{ $stateText }}</span>
+                                        </span>
+                                    </li>
+                                @endforeach
+                            </ol>
+                        @endunless
 
-                       <p class="mb-0">{{ $statusMessage }}</p>
+                        <p class="mb-0 {{ $isCancelled ? 'text-danger fw-medium' : '' }}">{{ $statusMessage }}</p>
                         @if ($isFinished)
                             <div class="alert alert-success border-0 mt-3 mb-0 py-2 px-3 small">
                                 <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
@@ -173,7 +176,7 @@
                     </div>
                 </div>
 
-           {{-- Pembayaran dan receipt --}}
+                {{-- Pembayaran, receipt, dan form ulasan --}}
                 @if ($isFinished)
                     <div class="card border-success mb-3">
                         <div class="card-body">
@@ -253,7 +256,7 @@
                             @endif
                         </div>
                     </div>
-                @else
+                @elseif (! $isCancelled)
                     <div class="alert bg-acku-soft border-0 mb-3">
                         <i class="bi bi-receipt me-1" aria-hidden="true"></i>Receipt dan form ulasan tersedia setelah pembayaran dan pekerjaan selesai.
                     </div>

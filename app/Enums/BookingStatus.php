@@ -8,6 +8,7 @@ enum BookingStatus: string
     case Dikonfirmasi = 'dikonfirmasi';
     case TeknisiMenuju = 'teknisi_menuju_lokasi';
     case SelesaiLunas = 'selesai_lunas';
+    case Dibatalkan = 'dibatalkan';
 
     public function label(): string
     {
@@ -16,6 +17,7 @@ enum BookingStatus: string
             self::Dikonfirmasi => 'Dikonfirmasi',
             self::TeknisiMenuju => 'Teknisi Menuju Lokasi',
             self::SelesaiLunas => 'Selesai & Lunas',
+            self::Dibatalkan => 'Dibatalkan',
         };
     }
 
@@ -27,10 +29,11 @@ enum BookingStatus: string
             self::Dikonfirmasi => 'Dikonfirmasi',
             self::TeknisiMenuju => 'Teknisi Menuju Lokasi',
             self::SelesaiLunas => 'Selesai & Lunas',
+            self::Dibatalkan => 'Dibatalkan',
         };
     }
 
-    /** Urutan tahap (1 sampai 4). */
+    /** Urutan tahap (1 sampai 4; 0 jika dibatalkan). */
     public function step(): int
     {
         return match ($this) {
@@ -38,6 +41,7 @@ enum BookingStatus: string
             self::Dikonfirmasi => 2,
             self::TeknisiMenuju => 3,
             self::SelesaiLunas => 4,
+            self::Dibatalkan => 0,
         };
     }
 
@@ -48,7 +52,19 @@ enum BookingStatus: string
             self::Dikonfirmasi => 'text-bg-info',
             self::TeknisiMenuju => 'text-bg-warning',
             self::SelesaiLunas => 'text-bg-success',
+            self::Dibatalkan => 'text-bg-danger',
         };
+    }
+
+    /** Daftar 4 tahap aktif untuk stepper pelanggan. */
+    public static function progressCases(): array
+    {
+        return [
+            self::Diterima,
+            self::Dikonfirmasi,
+            self::TeknisiMenuju,
+            self::SelesaiLunas,
+        ];
     }
 
     /** Pasangan value => label untuk dropdown dan filter. */

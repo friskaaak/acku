@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\BookingStatus;
+use App\Enums\PaymentStatus;
 use App\Exceptions\BookingAlreadyPaid;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SettleBookingRequest;
@@ -12,10 +13,11 @@ use App\Models\Technician;
 use App\Services\BookingStatusService;
 use App\Services\PaymentService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class BookingController extends Controller
 {
-    private const PER_PAGE = 5; // naikkan jadi 10 kalau data sudah banyak
+    private const PER_PAGE = 10;
 
     public function index(Request $request)
     {
@@ -28,7 +30,6 @@ class BookingController extends Controller
 
         if ($q !== '') {
             $like = '%' . addcslashes($q, '\\%_') . '%';
-            // 0812..., +62812..., 62812... -> bagian inti nomor
             $phoneCore = preg_replace('/^(62|0)/', '', preg_replace('/\D+/', '', $q));
 
             $query->where(function ($w) use ($like, $phoneCore) {
@@ -43,11 +44,44 @@ class BookingController extends Controller
             $query->where('status', $status->value);
         }
 
+        $today = now()->toDateString();
+        $monthStart = now()->startOfMonth();
+        $monthEnd = now()->endOfMonth();
+
+        $stats = [
+            'pending_count' => Booking::where('status', BookingStatus::Diterima->value)->count(),
+            'today_visits' => Booking::where('visit_date', $today)
+                ->where('status', '!=', BookingStatus::Dibatalkan->value)
+                ->count(),
+            'today_revenue' => (int) Booking::where('payment_status', PaymentStatus::Lunas->value)
+                ->whereDate('paid_at', $today)
+                ->sum('final_total'),
+            'month_revenue' => (int) Booking::where('payment_status', PaymentStatus::Lunas->value)
+                ->whereBetween('paid_at', [$monthStart, $monthEnd])
+                ->sum('final_total'),
+            'month_paid_count' => Booking::where('payment_status', PaymentStatus::Lunas->value)
+                ->whereBetween('paid_at', [$monthStart, $monthEnd])
+                ->count(),
+        ];
+
+        $todayBookings = Booking::with(['service', 'serviceArea', 'technician', 'whatsappLogs'])
+            ->where('visit_date', $today)
+            ->whereIn('status', [
+                BookingStatus::Diterima->value,
+                BookingStatus::Dikonfirmasi->value,
+                BookingStatus::TeknisiMenuju->value,
+            ])
+            ->orderBy('visit_time')
+            ->orderBy('id')
+            ->get();
+
         return view('admin.bookings.index', [
             'bookings' => $query->paginate(self::PER_PAGE)->withQueryString(),
             'q' => $q,
             'status' => $status?->value,
             'statusOptions' => BookingStatus::options(),
+            'stats' => $stats,
+            'todayBookings' => $todayBookings,
         ]);
     }
 
@@ -60,14 +94,39 @@ class BookingController extends Controller
             ->orderBy('name')
             ->get();
 
+        // Cek jadwal teknisi di tanggal yang sama untuk mencegah bentrok jam kerja.
+        $sameDayBookings = Booking::where('visit_date', $booking->visit_date->toDateString())
+            ->where('id', '!=', $booking->id)
+            ->where('status', '!=', BookingStatus::Dibatalkan->value)
+            ->whereNotNull('technician_id')
+            ->get(['technician_id', 'visit_time', 'code']);
+
+        $busyTechIds = [];
+        $sameDaySchedules = [];
+
+        foreach ($sameDayBookings as $other) {
+            if ($other->visit_time === $booking->visit_time) {
+                $busyTechIds[$other->technician_id] = $other->code;
+            } else {
+                $sameDaySchedules[$other->technician_id][] = $other->visit_time;
+            }
+        }
+
         $statusChoices = [];
-        foreach ([BookingStatus::Diterima, BookingStatus::Dikonfirmasi, BookingStatus::TeknisiMenuju] as $s) {
+        foreach ([
+            BookingStatus::Diterima,
+            BookingStatus::Dikonfirmasi,
+            BookingStatus::TeknisiMenuju,
+            BookingStatus::Dibatalkan,
+        ] as $s) {
             $statusChoices[$s->value] = $s->label();
         }
 
         return view('admin.bookings.show', [
             'booking' => $booking,
             'technicians' => $technicians,
+            'busyTechIds' => $busyTechIds,
+            'sameDaySchedules' => $sameDaySchedules,
             'statusChoices' => $statusChoices,
         ]);
     }
@@ -81,11 +140,20 @@ class BookingController extends Controller
             ->with($changed ? 'success' : 'info', $changed ? 'Perubahan berhasil disimpan.' : 'Tidak ada yang berubah.');
     }
 
-    /** Tandai lunas (tunai) dan terbitkan receipt. */
+    /** Tandai lunas (tunai), simpan foto dokumentasi bila ada, dan terbitkan receipt. */
     public function settle(SettleBookingRequest $request, Booking $booking, PaymentService $payments)
     {
+        $data = $request->validated();
+
+        if ($request->hasFile('before_photo')) {
+            $data['before_photo_path'] = Storage::disk('public')->putFile('booking-photos', $request->file('before_photo'));
+        }
+        if ($request->hasFile('after_photo')) {
+            $data['after_photo_path'] = Storage::disk('public')->putFile('booking-photos', $request->file('after_photo'));
+        }
+
         try {
-            $receipt = $payments->settle($booking, $request->validated(), $request->user());
+            $receipt = $payments->settle($booking, $data, $request->user());
         } catch (BookingAlreadyPaid $e) {
             return redirect()
                 ->route('admin.bookings.show', $booking)

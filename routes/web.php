@@ -13,6 +13,8 @@ use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\TrackingController;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Admin\MasterDataController as AdminMasterDataController;
+use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 
 // Catatan: setiap throttle diberi nama sendiri (parameter ke-3) supaya penghitungnya tidak
 // dipakai bersama antar route. Tanpa nama, semua throttle berbagi satu penghitung per IP.
@@ -77,5 +79,24 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('chatbot/{knowledgeItem}', [AdminChatbotKnowledgeController::class, 'update'])->whereNumber('knowledgeItem')->name('chatbot.update');
         Route::patch('chatbot/{knowledgeItem}/aktif', [AdminChatbotKnowledgeController::class, 'toggle'])->whereNumber('knowledgeItem')->name('chatbot.toggle');
         Route::delete('chatbot/{knowledgeItem}', [AdminChatbotKnowledgeController::class, 'destroy'])->whereNumber('knowledgeItem')->name('chatbot.destroy');
+
+        // Moderasi Ulasan Pelanggan
+        Route::get('ulasan', [AdminReviewController::class, 'index'])->name('reviews.index');
+        Route::patch('ulasan/{review}/tampil', [AdminReviewController::class, 'toggle'])->name('reviews.toggle');
+        Route::delete('ulasan/{review}', [AdminReviewController::class, 'destroy'])->name('reviews.destroy');
+
+        // Master Data (Layanan, Area, Teknisi)
+        Route::get('master', [AdminMasterDataController::class, 'index'])->name('master.index');
+        Route::post('master/layanan', [AdminMasterDataController::class, 'storeService'])->name('master.services.store');
+        Route::put('master/layanan/{service}', [AdminMasterDataController::class, 'updateService'])->name('master.services.update');
+        Route::patch('master/layanan/{service}/aktif', [AdminMasterDataController::class, 'toggleService'])->name('master.services.toggle');
+
+        Route::post('master/area', [AdminMasterDataController::class, 'storeArea'])->name('master.areas.store');
+        Route::put('master/area/{area}', [AdminMasterDataController::class, 'updateArea'])->name('master.areas.update');
+        Route::patch('master/area/{area}/aktif', [AdminMasterDataController::class, 'toggleArea'])->name('master.areas.toggle');
+
+        Route::post('master/teknisi', [AdminMasterDataController::class, 'storeTechnician'])->name('master.technicians.store');
+        Route::put('master/teknisi/{technician}', [AdminMasterDataController::class, 'updateTechnician'])->name('master.technicians.update');
+        Route::patch('master/teknisi/{technician}/aktif', [AdminMasterDataController::class, 'toggleTechnician'])->name('master.technicians.toggle');
     });
 });
