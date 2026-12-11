@@ -29,7 +29,7 @@ class ChatbotService
     {
         $mulai = microtime(true);
         $bersih = $this->sanitizer->mask($pesan);
-        $meta = ['clean' => $bersih, 'kb' => [], 'gemini' => null];
+        $meta = ['clean' => $bersih, 'kb' => [], 'knowledge_ids' => [], 'gemini' => null];
 
         $selesai = function (string $teks, string $sumber, array $aksi = [], bool $butuhAdmin = false) use (&$meta, $mulai): array {
             $meta['elapsed_ms'] = (int) round((microtime(true) - $mulai) * 1000);
@@ -61,10 +61,12 @@ class ChatbotService
 
         $hits = $this->search->search($bersih);
         $meta['kb'] = array_map(fn ($h) => [
+            'id' => $h['item']->id ?? null,
             'title' => $h['item']->title,
             'category' => $h['item']->category,
             'score' => $h['score'],
         ], $hits);
+        $meta['knowledge_ids'] = array_values(array_filter(array_map(fn ($h) => $h['item']->id ?? null, $hits)));
 
         if ($useAi) {
             try {
@@ -140,21 +142,23 @@ class ChatbotService
         return [$teks, $butuhAdmin];
     }
 
-    /** Sapaan, terima kasih, dan pamit: jawaban skrip, bukan AI. */
+    /** Sapaan, terima kasih, dan pamit: jawaban skrip, bukan AI (tahan huruf berulang). */
     private function smallTalk(string $bersih): ?string
     {
         $n = trim((string) preg_replace('/\s+/', ' ', preg_replace('/[^a-z0-9\s]/', ' ', strtolower($bersih))));
+        // Ringkas huruf berulang berlebihan: "halooo" -> "halo", "makasiii" -> "makasi"
+        $n = preg_replace('/([a-z])\1{2,}/', '$1', $n) ?? $n;
         $sopan = '(?: (?:kak|min|admin|acku|ya|dong|nih|banyak|atas bantuannya))*';
 
         if (preg_match('/^(?:halo|hai|hi|hello|hallo|permisi|pagi|siang|sore|malam|selamat (?:pagi|siang|sore|malam)|assalamualaikum|assalamu alaikum)' . $sopan . '$/', $n)) {
             return 'Halo! Aku Asisten ACKU. Mau tanya soal layanan, harga, jadwal, atau cara pesan teknisi?';
         }
 
-        if (preg_match('/^(?:terima kasih|makasih|thanks|thank you|trims|thx)' . $sopan . '$/', $n)) {
+        if (preg_match('/^(?:terima kasih|terimakasih|makasih|makasi|mksh|mksi|thanks|thank you|trims|thx|tq)' . $sopan . '$/', $n)) {
             return 'Sama-sama! Kalau ada yang mau ditanyakan lagi, tanya aja ya.';
         }
 
-        if (preg_match('/^(?:sampai jumpa|dadah|bye|daa)' . $sopan . '$/', $n)) {
+        if (preg_match('/^(?:sampai jumpa|dadah|dada|bye|daa)' . $sopan . '$/', $n)) {
             return 'Sampai jumpa! Semoga AC kamu segera adem lagi.';
         }
 

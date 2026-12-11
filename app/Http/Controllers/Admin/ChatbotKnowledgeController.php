@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ChatbotKnowledgeRequest;
 use App\Models\ChatbotKnowledgeItem;
+use App\Models\ChatbotLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -45,6 +46,15 @@ class ChatbotKnowledgeController extends Controller
             $status = '';
         }
 
+        // Ambil pertanyaan pelanggan yang gagal terjawab atau dinilai kurang tepat
+        $unansweredLogs = ChatbotLog::where(function ($w) {
+            $w->where('is_matched', false)
+                ->orWhere('is_helpful', false);
+        })
+            ->latest()
+            ->limit(15)
+            ->get();
+
         return view('admin.chatbot.index', [
             'items' => $query->orderBy('category')->orderBy('title')->paginate(self::PER_PAGE)->withQueryString(),
             'q' => $q,
@@ -53,17 +63,24 @@ class ChatbotKnowledgeController extends Controller
             'categories' => ChatbotKnowledgeItem::CATEGORIES,
             'total' => ChatbotKnowledgeItem::count(),
             'totalAktif' => ChatbotKnowledgeItem::active()->count(),
+            'unansweredLogs' => $unansweredLogs,
         ]);
     }
 
-    public function create()
+    public function create(Request $request)
     {
         $item = new ChatbotKnowledgeItem();
         $item->is_active = true;
 
+        // Jika berasal dari tombol "+ Jadikan FAQ" di log pertanyaan, isi otomatis kolom pertanyaan
+        if ($request->filled('question')) {
+            $item->question = mb_substr(trim((string) $request->query('question')), 0, 255);
+        }
+
         return view('admin.chatbot.create', [
             'item' => $item,
             'categories' => ChatbotKnowledgeItem::CATEGORIES,
+            'fromLogId' => $request->query('from_log_id'),
         ]);
     }
 
@@ -71,6 +88,14 @@ class ChatbotKnowledgeController extends Controller
     {
         try {
             $item = ChatbotKnowledgeItem::create($request->payload());
+
+            // Tandai log pertanyaan selesai ditinjau jika FAQ dibuat dari log pelanggan
+            if ($request->filled('from_log_id')) {
+                ChatbotLog::whereKey((int) $request->input('from_log_id'))->update([
+                    'is_matched' => true,
+                    'is_helpful' => true,
+                ]);
+            }
         } catch (Throwable $e) {
             report($e);
 
@@ -145,6 +170,14 @@ class ChatbotKnowledgeController extends Controller
         }
 
         return $balasan;
+    }
+
+    /** Menghapus log pertanyaan pelanggan yang tidak perlu dijadikan FAQ. */
+    public function dismissLog(ChatbotLog $log): RedirectResponse
+    {
+        $log->delete();
+
+        return back()->with('success', 'Log pertanyaan dihapus dari daftar tinjauan.');
     }
 
     /** Catatan non-blokir kalau jawaban memuat angka yang mirip harga atau nomor telepon. */

@@ -4,6 +4,7 @@
     @if ($method === 'PUT')
         @method('PUT')
     @endif
+    <input type="hidden" name="from_log_id" value="{{ old('from_log_id', $fromLogId ?? '') }}">
 
     <div class="card">
         <div class="card-body">

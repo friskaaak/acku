@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ChatMessageRequest;
+use App\Models\ChatbotLog;
 use App\Services\Chatbot\ChatActionResolver;
 use App\Services\Chatbot\ChatbotService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Throwable;
 
 class ChatbotController extends Controller
@@ -21,15 +23,36 @@ class ChatbotController extends Controller
             }
 
             $hasil = $chatbot->answer((string) $request->validated('message'), $history);
+            $cleanMessage = $hasil['meta']['clean'] ?? (string) $request->validated('message');
 
-            // Riwayat hanya disimpan di sesi (maksimal 6 giliran), tidak masuk database.
-            $history[] = ['role' => 'user', 'text' => $hasil['meta']['clean']];
+            // Riwayat percakapan tetap disimpan di sesi (maksimal 6 giliran)
+            $history[] = ['role' => 'user', 'text' => $cleanMessage];
             $history[] = ['role' => 'model', 'text' => $hasil['message']];
             session(['chatbot_history' => array_slice($history, -((int) config('chatbot.history_turns', 6)) * 2)]);
+
+            // Simpan log percakapan untuk evaluasi admin (aman: jika log gagal, chat tetap jalan)
+            $logId = null;
+            try {
+                $source = (string) ($hasil['source'] ?? 'unknown');
+                $isMatched = ! ($hasil['needs_admin'] ?? false) && ! in_array($source, ['fallback', 'error', 'unmatched'], true);
+
+                $log = ChatbotLog::create([
+                    'session_id' => $request->session()->getId(),
+                    'user_message_masked' => $cleanMessage,
+                    'bot_reply' => $hasil['message'],
+                    'is_matched' => $isMatched,
+                    'matched_knowledge_ids' => $hasil['meta']['knowledge_ids'] ?? null,
+                ]);
+
+                $logId = $log->id;
+            } catch (Throwable $logError) {
+                report($logError);
+            }
 
             return response()
                 ->json([
                     'success' => true,
+                    'log_id' => $logId,
                     'message' => $hasil['message'],
                     'actions' => $hasil['actions'],
                     'needs_admin' => $hasil['needs_admin'],
@@ -48,5 +71,17 @@ class ChatbotController extends Controller
                 'source' => 'error',
             ], 500)->header('Cache-Control', 'no-store');
         }
+    }
+
+    /** Menyimpan penilaian pengguna (jempol atas/bawah) terhadap jawaban bot. */
+    public function feedback(Request $request, ChatbotLog $log): JsonResponse
+    {
+        $validated = $request->validate([
+            'is_helpful' => ['required', 'boolean'],
+        ]);
+
+        $log->update(['is_helpful' => $validated['is_helpful']]);
+
+        return response()->json(['success' => true]);
     }
 }

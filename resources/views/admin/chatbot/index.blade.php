@@ -112,6 +112,65 @@
             {{ $items->links('pagination::bootstrap-5') }}
         </div>
     @endif
+
+    {{-- Bagian Baru: Pertanyaan Pelanggan yang Gagal Terjawab / Dinilai Kurang Tepat --}}
+    @if (isset($unansweredLogs) && $unansweredLogs->isNotEmpty())
+        <div class="card border-warning mt-4">
+            <div class="card-header bg-warning-subtle d-flex justify-content-between align-items-center">
+                <div>
+                    <h2 class="h6 mb-0 fw-bold">Pertanyaan Pelanggan Perlu Ditinjau ({{ $unansweredLogs->count() }})</h2>
+                    <small class="text-secondary">Pertanyaan yang belum cocok dengan FAQ atau dinilai kurang tepat oleh pengguna.</small>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Pertanyaan Pelanggan</th>
+                            <th>Jawaban Bot</th>
+                            <th>Status</th>
+                            <th class="text-end">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($unansweredLogs as $log)
+                            <tr>
+                                <td style="min-width: 14rem;">
+                                    <div class="fw-semibold">"{{ $log->user_message_masked }}"</div>
+                                    <small class="text-secondary">{{ $log->created_at->diffForHumans() }}</small>
+                                </td>
+                                <td class="small text-secondary" style="max-width: 22rem;">
+                                    {{ \Illuminate\Support\Str::limit($log->bot_reply, 110) }}
+                                </td>
+                                <td>
+                                    @if ($log->is_helpful === false)
+                                        <span class="badge text-bg-danger">Dinilai Kurang Tepat</span>
+                                    @else
+                                        <span class="badge text-bg-warning">Tidak Cocok FAQ</span>
+                                    @endif
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <a href="{{ route('admin.chatbot.create', ['question' => $log->user_message_masked, 'from_log_id' => $log->id]) }}"
+                                       class="btn btn-primary btn-sm rounded-pill px-3">
+                                        + Jadikan FAQ
+                                    </a>
+
+                                    <form action="{{ route('admin.chatbot.logs.dismiss', $log) }}" method="POST" class="d-inline">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                                            Abaikan
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 </div>
 
 @include('admin.chatbot._delete-modal')

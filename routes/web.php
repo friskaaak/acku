@@ -17,6 +17,7 @@ use App\Http\Controllers\TrackingController;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
 
+
 // ---------- Pelanggan ----------
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/layanan', [ServiceController::class, 'index'])->name('services.index');
@@ -45,6 +46,9 @@ Route::get('/receipt/{token}/pdf', [ReceiptController::class, 'pdf'])->middlewar
 Route::post('/chatbot/pesan', [ChatbotController::class, 'message'])
     ->middleware('throttle:' . (int) config('chatbot.rate_per_minute', 8) . ',1,chatbot-pesan')
     ->name('chatbot.message');
+Route::post('/chatbot/logs/{log}/feedback', [ChatbotController::class, 'feedback'])
+    ->middleware('throttle:60,1')
+    ->name('chatbot.feedback');
 
 // ---------- Admin ----------
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -74,6 +78,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('chatbot/{knowledgeItem}', [AdminChatbotKnowledgeController::class, 'update'])->whereNumber('knowledgeItem')->name('chatbot.update');
         Route::patch('chatbot/{knowledgeItem}/aktif', [AdminChatbotKnowledgeController::class, 'toggle'])->whereNumber('knowledgeItem')->name('chatbot.toggle');
         Route::delete('chatbot/{knowledgeItem}', [AdminChatbotKnowledgeController::class, 'destroy'])->whereNumber('knowledgeItem')->name('chatbot.destroy');
+        Route::delete('chatbot-logs/{log}', [AdminChatbotKnowledgeController::class, 'dismissLog'])->whereNumber('log')->name('chatbot.logs.dismiss');
 
         // Moderasi Ulasan Pelanggan
         Route::get('ulasan', [AdminReviewController::class, 'index'])->name('reviews.index');
