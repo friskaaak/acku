@@ -22,7 +22,7 @@
     ],
     "env": {
         "APP_ENV": "production",
-        "APP_DEBUG": "false",
+        "APP_DEBUG": "true",
         "VIEW_COMPILED_PATH": "/tmp/views",
         "APP_SERVICES_CACHE": "/tmp/cache/services.php",
         "APP_PACKAGES_CACHE": "/tmp/cache/packages.php",
