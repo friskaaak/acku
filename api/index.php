@@ -1,9 +1,5 @@
 <?php
 
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
-
 $dirs = [
     '/tmp/cache',
     '/tmp/views',
@@ -20,16 +16,9 @@ foreach ($dirs as $dir) {
     }
 }
 
-try {
-    require __DIR__ . '/../vendor/autoload.php';
+require __DIR__ . '/../vendor/autoload.php';
 
-    $app = require_once __DIR__ . '/../bootstrap/app.php';
-    $app->useStoragePath('/tmp/storage');
+$app = require_once __DIR__ . '/../bootstrap/app.php';
+$app->useStoragePath('/tmp/storage');
 
-    $app->handleRequest(Illuminate\Http\Request::capture());
-} catch (\Throwable $e) {
-    http_response_code(500);
-    header('Content-Type: text/plain; charset=utf-8');
-    echo "ERROR: " . $e->getMessage() . "\n";
-    echo "FILE: " . $e->getFile() . " (Line " . $e->getLine() . ")\n";
-}
+$app->handleRequest(Illuminate\Http\Request::capture());
