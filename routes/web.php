@@ -17,21 +17,25 @@ use App\Http\Controllers\TrackingController;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
 
+// ---------- Pelanggan (Halaman Publik Di-cache Vercel Edge 5 Menit) ----------
+Route::middleware('edge.cache:300')->group(function () {
+    Route::get('/', [HomeController::class, 'index'])->name('home');
+    Route::get('/layanan', [ServiceController::class, 'index'])->name('services.index');
+    Route::get('/faq', [PageController::class, 'faq'])->name('pages.faq');
+    Route::get('/kontak', [PageController::class, 'contact'])->name('pages.contact');
+    Route::get('/tentang', [PageController::class, 'about'])->name('pages.about');
+});
 
-// ---------- Pelanggan ----------
-Route::get('/', [HomeController::class, 'index'])->name('home');
-Route::get('/layanan', [ServiceController::class, 'index'])->name('services.index');
-
-Route::get('/faq', [PageController::class, 'faq'])->name('pages.faq');
-Route::get('/kontak', [PageController::class, 'contact'])->name('pages.contact');
-Route::get('/tentang', [PageController::class, 'about'])->name('pages.about');
-
+// Pemesanan Tanpa Login Pelanggan
 Route::get('/pesan', [BookingController::class, 'create'])->name('bookings.create');
-Route::post('/pesan', [BookingController::class, 'store'])->middleware('throttle:10,1,pesan-kirim')->name('bookings.store');
-Route::get('/pesan/slot', [BookingController::class, 'slots'])->middleware('throttle:60,1,pesan-slot')->name('bookings.slots');
+Route::post('/pesan', [BookingController::class, 'store'])->middleware('throttle:pesan-kirim')->name('bookings.store');
+Route::get('/pesan/slot', [BookingController::class, 'slots'])
+    ->middleware(['throttle:60,1,pesan-slot', 'edge.cache:30'])
+    ->name('bookings.slots');
 Route::get('/pesanan-berhasil', [BookingController::class, 'success'])->name('bookings.success');
 Route::get('/pesanan-berhasil/pdf', [BookingController::class, 'receiptPdf'])->name('bookings.receipt.pdf');
 
+// Cek Pesanan & Ulasan
 Route::get('/cek-pesanan', [TrackingController::class, 'form'])->name('tracking.form');
 Route::post('/cek-pesanan', [TrackingController::class, 'check'])->middleware('throttle:20,1,cek-pesanan')->name('tracking.check');
 Route::get('/cek-pesanan/hasil', [TrackingController::class, 'result'])->name('tracking.result');
@@ -42,15 +46,15 @@ Route::post('/cek-pesanan/ulang', [TrackingController::class, 'reset'])->name('t
 Route::get('/receipt/{token}', [ReceiptController::class, 'show'])->middleware('throttle:30,1,receipt-lihat')->name('receipts.show');
 Route::get('/receipt/{token}/pdf', [ReceiptController::class, 'pdf'])->middleware('throttle:30,1,receipt-pdf')->name('receipts.pdf');
 
-// Chatbot AI
+// Chatbot AI (Dilindungi Rate Limiter Berlapis)
 Route::post('/chatbot/pesan', [ChatbotController::class, 'message'])
-    ->middleware('throttle:' . (int) config('chatbot.rate_per_minute', 8) . ',1,chatbot-pesan')
+    ->middleware('throttle:chatbot-pesan')
     ->name('chatbot.message');
 Route::post('/chatbot/logs/{log}/feedback', [ChatbotController::class, 'feedback'])
     ->middleware('throttle:60,1')
     ->name('chatbot.feedback');
 
-// ---------- Admin ----------
+// ---------- Admin (Login Eksklusif Hanya untuk Administrator) ----------
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('login', [AdminAuthController::class, 'showLogin'])->name('login');
     Route::post('login', [AdminAuthController::class, 'login'])->middleware('throttle:20,1,admin-login')->name('login.submit');

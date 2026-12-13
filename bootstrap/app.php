@@ -11,11 +11,22 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withMiddleware(function (Middleware $middleware): void {
-        //
-    })
+ ->withMiddleware(function (Middleware $middleware) {
+    $middleware->alias([
+        'edge.cache' => \App\Http\Middleware\EdgeCachePublicPages::class,
+    ]);
+
+    // Mencegah error 419 CSRF pada widget chat di halaman publik yang di-cache CDN
+    $middleware->validateCsrfTokens(except: [
+        'chatbot/pesan',
+    ]);
+})
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+    
     })->create();
+
+    

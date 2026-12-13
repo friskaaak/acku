@@ -28,13 +28,46 @@
         'Bagaimana aturan garansi?',
         'Bagaimana cara cek pesanan?'
     ];
-    var TIMEOUT_MS = 35000; // Gemini diberi sampai GEMINI_TIMEOUT (20 detik) + ruang jaringan
+    var TIMEOUT_MS = 12000;   // Disesuaikan dengan batas 10 detik Vercel + 2 detik ruang jaringan
+    var COOLDOWN_MS = 2500;   // Jeda 2,5 detik setelah balasan muncul agar tidak terklik ganda
+    var CACHE_TTL_MS = 300000; // Simpan jawaban pertanyaan pertama di browser selama 5 menit
     var MAX_NODES = 120;
 
     var busy = false;
     var started = false;
     var newConversation = true; // true = server menghapus riwayat lama pada pesan berikutnya
     var lastQuestion = '';
+
+    // ---------- Util cache browser (aman untuk mode incognito) ----------
+    function cacheKeyFor(text) {
+        return 'acku_chat_v1_' + text.toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    function readCache(text) {
+        try {
+            var raw = sessionStorage.getItem(cacheKeyFor(text));
+            if (!raw) return null;
+            var item = JSON.parse(raw);
+            if (!item || (Date.now() - item.ts) > CACHE_TTL_MS) {
+                sessionStorage.removeItem(cacheKeyFor(text));
+                return null;
+            }
+            return item.body;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function writeCache(text, body) {
+        try {
+            sessionStorage.setItem(cacheKeyFor(text), JSON.stringify({
+                ts: Date.now(),
+                body: body
+            }));
+        } catch (e) {
+            // Abaikan jika storage penuh atau diblokir browser
+        }
+    }
 
     // ---------- Util tampilan ----------
     function csrfToken() {
@@ -121,6 +154,13 @@
         busy = v;
         sendBtn.disabled = v;
         root.setAttribute('aria-busy', v ? 'true' : 'false');
+    }
+
+    function releaseBusyAfter(delayMs) {
+        setTimeout(function () {
+            setBusy(false);
+            focusInput();
+        }, delayMs);
     }
 
     function focusInput() {
@@ -221,7 +261,7 @@
             newConversation = false; // riwayat server sudah dimulai
             addMsg(b.message, 'bot');
 
-            if (b.source === 'ai') {
+            if (b.source === 'ai' || b.source === 'cache') {
                 addNote('Dijawab AI dari informasi resmi ACKU. Bisa keliru, pastikan ke admin untuk hal penting.');
             } else if (b.source === 'kb') {
                 addNote('Jawaban resmi ACKU.');
@@ -256,13 +296,36 @@
         if (!silent) addMsg(text, 'user');
         lastQuestion = text;
 
+        // Jika pertanyaan awal & tidak sedang retry, cek cache browser terlebih dahulu
+        if (newConversation && !silent) {
+            var cachedBody = readCache(text);
+            if (cachedBody) {
+                setBusy(true);
+                render({ status: 200, ok: true, body: cachedBody });
+                releaseBusyAfter(800); // jeda singkat cegah klik ganda tanpa memanggil server
+                return;
+            }
+        }
+
+        var wasNewConversation = newConversation;
         setBusy(true);
         var typing = addTyping();
 
         request(text)
-            .then(function (r) { typing.remove(); render(r); })
-            .catch(function () { if (typing.parentNode) typing.remove(); showError(); })
-            .then(function () { setBusy(false); focusInput(); });
+            .then(function (r) {
+                typing.remove();
+                if (wasNewConversation && r.ok && r.body && r.body.success === true) {
+                    writeCache(text, r.body);
+                }
+                render(r);
+            })
+            .catch(function () {
+                if (typing.parentNode) typing.remove();
+                showError();
+            })
+            .then(function () {
+                releaseBusyAfter(COOLDOWN_MS);
+            });
     }
 
     form.addEventListener('submit', function (e) {

@@ -3,11 +3,8 @@
 namespace App\Services\Chatbot;
 
 use App\Support\WhatsApp;
+use Illuminate\Support\Facades\Cache;
 
-/**
- * Otak chatbot: menyaring pesan, mencari pengetahuan, memanggil Gemini,
- * dan memakai jawaban cadangan dari knowledge base kalau Gemini tidak tersedia.
- */
 class ChatbotService
 {
     public function __construct(
@@ -20,11 +17,6 @@ class ChatbotService
     ) {
     }
 
-    /**
-     * @param  array  $history  Riwayat sesi: [['role' => 'user'|'model', 'text' => '...'], ...]
-     * @param  bool   $useAi    false = lewati Gemini (dipakai untuk menguji jalur cadangan)
-     * @return array{success: bool, message: string, actions: array, needs_admin: bool, source: string, meta: array}
-     */
     public function answer(string $pesan, array $history = [], bool $useAi = true): array
     {
         $mulai = microtime(true);
@@ -44,7 +36,6 @@ class ChatbotService
             ];
         };
 
-        // Pesan kosong atau hanya berisi data pribadi yang disaring
         if ($bersih === '' || preg_match('/^(\[(KODE|NOMOR|EMAIL|ANGKA)\]\s*)+$/', $bersih)) {
             return $selesai(
                 'Demi keamanan datamu, aku tidak memproses nomor atau kode di chat ini. Untuk cek status pesanan, pakai halaman Cek Pesanan, ya. Ada hal lain yang mau ditanyakan?',
@@ -53,7 +44,6 @@ class ChatbotService
             );
         }
 
-        // Sapaan sederhana dijawab langsung tanpa memanggil Gemini (menghemat kuota)
         $sapaan = $this->smallTalk($bersih);
         if ($sapaan !== null) {
             return $selesai($sapaan, 'local');
@@ -68,11 +58,39 @@ class ChatbotService
         ], $hits);
         $meta['knowledge_ids'] = array_values(array_filter(array_map(fn ($h) => $h['item']->id ?? null, $hits)));
 
+        // Smart Cache berbasis token baku (tahan variasi singkatan & urutan kata)
+        $tokens = $this->search->tokens($bersih);
+        sort($tokens);
+        $cacheKey = $tokens !== []
+            ? 'chatbot_sem_' . md5(implode('_', $tokens))
+            : 'chatbot_raw_' . md5(strtolower(trim($bersih)));
+
+        if ($history === [] && Cache::has($cacheKey)) {
+            $cached = Cache::get($cacheKey);
+            $meta['gemini'] = 'cache_hit';
+
+            return $selesai($cached['teks'], 'cache', $cached['aksi'], $cached['butuhAdmin']);
+        }
+
         if ($useAi) {
+            // Plafon harian 350 panggilan AI untuk mengamankan kuota gratis
+            $kuotaKey = 'gemini_daily_' . now()->format('Y-m-d');
+            $terpakai = (int) Cache::get($kuotaKey, 0);
+
+            if ($terpakai >= 350) {
+                $meta['gemini'] = 'kuota_harian_habis';
+                return $this->fallback($bersih, $hits, $selesai);
+            }
+
+            Cache::put($kuotaKey, $terpakai + 1, now()->endOfDay());
+
             try {
+                // Batasi riwayat maksimal 3 giliran terakhir agar eksekusi cepat (< 10 detik Vercel)
+                $ringkasHistory = array_slice($history, -6);
+
                 $teks = $this->gemini->generate(
                     $this->prompts->system($this->facts->forPrompt(), $hits),
-                    $this->prompts->contents($history, $bersih)
+                    $this->prompts->contents($ringkasHistory, $bersih)
                 );
 
                 [$teks, $butuhAdmin] = $this->postProcess($teks);
@@ -82,8 +100,17 @@ class ChatbotService
                 }
 
                 $meta['gemini'] = 'ok';
+                $aksiResolved = $this->actions->resolve($bersih, $hits, $butuhAdmin);
 
-                return $selesai($teks, 'ai', $this->actions->resolve($bersih, $hits, $butuhAdmin), $butuhAdmin);
+                if ($history === [] && ! $butuhAdmin) {
+                    Cache::put($cacheKey, [
+                        'teks' => $teks,
+                        'aksi' => $aksiResolved,
+                        'butuhAdmin' => $butuhAdmin,
+                    ], 3600);
+                }
+
+                return $selesai($teks, 'ai', $aksiResolved, $butuhAdmin);
             } catch (GeminiUnavailableException $e) {
                 $meta['gemini'] = $e->reason;
                 $meta['gemini_hint'] = $e->hint();
@@ -95,7 +122,6 @@ class ChatbotService
         return $this->fallback($bersih, $hits, $selesai);
     }
 
-    /** Jawaban cadangan dari knowledge base, atau kalimat fallback kalau tidak ada yang cocok. */
     private function fallback(string $bersih, array $hits, callable $selesai): array
     {
         if ($hits !== []) {
@@ -117,7 +143,6 @@ class ChatbotService
         return $selesai($teks, 'fallback', $this->actions->resolve($bersih, [], true), true);
     }
 
-    /** Merapikan jawaban model: buang tag admin, markdown, dan tautan; batasi panjang. */
     private function postProcess(string $teks): array
     {
         $butuhAdmin = (bool) preg_match('/\[\[\s*ADMIN\s*\]\]/i', $teks);
@@ -142,11 +167,9 @@ class ChatbotService
         return [$teks, $butuhAdmin];
     }
 
-    /** Sapaan, terima kasih, dan pamit: jawaban skrip, bukan AI (tahan huruf berulang). */
     private function smallTalk(string $bersih): ?string
     {
         $n = trim((string) preg_replace('/\s+/', ' ', preg_replace('/[^a-z0-9\s]/', ' ', strtolower($bersih))));
-        // Ringkas huruf berulang berlebihan: "halooo" -> "halo", "makasiii" -> "makasi"
         $n = preg_replace('/([a-z])\1{2,}/', '$1', $n) ?? $n;
         $sopan = '(?: (?:kak|min|admin|acku|ya|dong|nih|banyak|atas bantuannya))*';
 

@@ -13,12 +13,40 @@
     var slotErr = document.getElementById('slot-error');
     var retryBtn = document.getElementById('retry-submit');
 
+    var SLOT_CACHE_TTL_MS = 60000; // Simpan pilihan jam per tanggal di browser selama 60 detik
+    var activeSlotCtrl = null;     // Batalkan request lama jika user cepat mengganti tanggal
+
     var typeMultipliers = {};
     var capacityMultipliers = {};
     try {
         typeMultipliers = JSON.parse(form.dataset.typeMultipliers || '{}');
         capacityMultipliers = JSON.parse(form.dataset.capacityMultipliers || '{}');
     } catch (e) {}
+
+    // ---------- Util cache slot tanggal (aman untuk mode incognito) ----------
+    function readSlotCache(date) {
+        try {
+            var raw = sessionStorage.getItem('acku_slot_v1_' + date);
+            if (!raw) return null;
+            var item = JSON.parse(raw);
+            if (!item || (Date.now() - item.ts) > SLOT_CACHE_TTL_MS) {
+                sessionStorage.removeItem('acku_slot_v1_' + date);
+                return null;
+            }
+            return item.slots;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function writeSlotCache(date, slots) {
+        try {
+            sessionStorage.setItem('acku_slot_v1_' + date, JSON.stringify({
+                ts: Date.now(),
+                slots: slots
+            }));
+        } catch (e) {}
+    }
 
     // ---------- Ringkasan & estimasi (hanya tampilan; server menghitung ulang) ----------
     function rupiah(n) {
@@ -131,27 +159,52 @@
 
     function loadSlots() {
         var date = dateEl.value;
-        if (!date) { clearSlots('Pilih tanggal dulu untuk melihat jam yang tersedia.'); return; }
+        if (activeSlotCtrl) {
+            activeSlotCtrl.abort();
+            activeSlotCtrl = null;
+        }
+
+        if (!date) {
+            clearSlots('Pilih tanggal dulu untuk melihat jam yang tersedia.');
+            return;
+        }
+
+        // 1. Cek cache browser terlebih dahulu agar bolak-balik tanggal tidak hit server
+        var cachedSlots = readSlotCache(date);
+        if (cachedSlots) {
+            renderSlots(cachedSlots);
+            return;
+        }
 
         slotMsg.textContent = 'Memuat jam yang tersedia...';
         slotBox.innerHTML = '';
 
+        var ctrl = window.AbortController ? new AbortController() : null;
+        activeSlotCtrl = ctrl;
+
         fetch(form.dataset.slotsUrl + '?tanggal=' + encodeURIComponent(date), {
-            headers: { 'Accept': 'application/json' }
+            headers: { 'Accept': 'application/json' },
+            signal: ctrl ? ctrl.signal : undefined
         })
             .then(function (res) {
                 return res.json().then(function (body) { return { ok: res.ok, body: body }; });
             })
             .then(function (r) {
+                if (activeSlotCtrl === ctrl) activeSlotCtrl = null;
+
                 if (!r.ok) {
                     var msg = (r.body && r.body.errors && r.body.errors.tanggal && r.body.errors.tanggal[0])
                         || 'Jam tidak bisa dimuat untuk tanggal ini.';
                     clearSlots(msg);
                     return;
                 }
+
+                // 2. Simpan hasil slot tanggal ini ke cache browser selama 60 detik
+                writeSlotCache(date, r.body.slots);
                 renderSlots(r.body.slots);
             })
-            .catch(function () {
+            .catch(function (err) {
+                if (err && err.name === 'AbortError') return;
                 clearSlots('Gagal memuat jam. Periksa koneksi internet, lalu pilih tanggal lagi.');
             });
     }
